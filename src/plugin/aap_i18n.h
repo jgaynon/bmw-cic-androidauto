@@ -105,7 +105,7 @@ static const AapText kAapTexts[] = {
  {{"Switch Audio", "Cambiar audio", "Audio wechseln", "Changer audio", "Cambia audio", "Audio wisselen", "Mudar audio"}},
  {{"Logging", "Registro", "Protokoll", "Journal", "Registro", "Logboek", "Registo"}},
  {{"Autoconnect", "Autoconexión", "Autoverbindung", "Connexion auto", "Connessione auto", "Autoverbinden", "Ligação auto"}},
- {{"AA Audio", "Audio AA", "AA-Audio", "Audio AA", "Audio AA", "AA-audio", "Audio AA"}},
+ {{"USB Audio", "Audio USB", "USB-Audio", "Audio USB", "Audio USB", "USB-audio", "Audio USB"}},
  {{"BT Audio", "Audio BT", "BT-Audio", "Audio BT", "Audio BT", "BT-audio", "Audio BT"}},
  {{" | Auto", " | Auto", " | Auto", " | Auto", " | Auto", " | Auto", " | Auto"}},
  {{" | Logs ON", " | Logs ON", " | Logs AN", " | Logs ON", " | Log ON", " | Logs AAN", " | Logs ON"}},

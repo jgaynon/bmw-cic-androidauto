@@ -1742,7 +1742,7 @@ static void status_line(bmw::PluginApp* app) {
     g_iba_keep_audio = 0;               /* IBA C4 always released: AA media plays on the music DSP */
     ui(app, MODEL_BTN_FIRST, "Connect");
     ui(app, MODEL_BTN_FIRST + 1, "Disconnect");
-    ui(app, MODEL_BTN_FIRST + 3, "AA Audio");
+    ui(app, MODEL_BTN_FIRST + 3, "USB Audio");
     ui(app, MODEL_BTN_FIRST + 4, "Logging");
     char label[96]; unsigned n = put_str(label, 0, tr("Autoconnect"));
     n = put_str(label, n, file_exists(AAP_AUTO_ON) ? ": ON" : ": OFF"); label[n] = 0;

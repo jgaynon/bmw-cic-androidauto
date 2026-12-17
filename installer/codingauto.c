@@ -26,7 +26,7 @@
 #endif
 #define BACKUP "AADUMP" /* the installer runs this helper from the USB stick root */
 
-enum { SIZE = 120 };
+enum { SIZE = 120, BYTE = 0x13, MASK = 0x38, ACTIVE = 0x08 };
 
 static uint32_t crc32(uint32_t crc, const unsigned char *p, size_t n)
 {
@@ -123,30 +123,59 @@ static int set_value(const char *value)
     return rc == 0;
 }
 
+static int store_block(const unsigned char *data)
+{
+    int fd = open(HMI, O_WRONLY);
+    int ok;
+    if (fd < 0) return 0;
+    ok = write(fd, data, SIZE) == SIZE;
+    return close(fd) == 0 && ok;
+}
+
+/* Fallback for CIC builds whose codingtool refuses 'set' ("Writing of Coding Values
+ * not allowed"): flip the verified-zero field bit in the HMI coding block directly, as
+ * upstream feat/codingauto did. codingtool get then reports vAKTIV and HmiMain loads
+ * the plugin. The block's signature is not updated; a coding restore may revert it. */
+static int raw_activate(const unsigned char *before)
+{
+    unsigned char after[SIZE];
+    if (before[BYTE] & MASK) return 0;
+    memcpy(after, before, SIZE);
+    after[BYTE] |= ACTIVE;
+    if (!matches(HMI, before)) return 0;
+    if (!store_block(after)) return 0;
+    return matches(HMI, after) && state() == 0x08;
+}
+
 static int activate(void)
 {
     unsigned char before[SIZE];
     int current = state();
     if (current == 0x10) { puts("REMOTE_HMI SKIP_RESTRICTED"); return 0; }
     if (current < 0) { puts("REMOTE_HMI SKIP_UNKNOWN_STATE"); return 0; }
-    /* Already active: re-assert it through codingtool so the block is stored with a valid
-       signature (a previous raw-block write may not survive a reboot). No restart needed. */
     if (current == 0x08) {
-        puts("REMOTE_HMI ALREADY_ACTIVE: re-asserting persistently");
-        set_value("vAKTIV");
-        puts(state() == 0x08 ? "REMOTE_HMI ACTIVE_PERSISTED" : "REMOTE_HMI ACTIVE_REASSERT_FAILED");
+        puts("REMOTE_HMI ALREADY_ACTIVE: re-asserting via codingtool");
+        if (set_value("vAKTIV") && state() == 0x08) puts("REMOTE_HMI ACTIVE_PERSISTED");
+        else puts("REMOTE_HMI ALREADY_ACTIVE (codingtool set refused; leaving as is)");
         return 0;
     }
     if (current != 0) { puts("REMOTE_HMI SKIP_UNKNOWN_STATE"); return 0; }
     if (!load(HMI, before)) { puts("REMOTE_HMI SKIP_NO_BLOCK_READ"); return 0; }
+    if (before[BYTE] & MASK) { puts("REMOTE_HMI SKIP_UNKNOWN_STATE"); return 0; }
     if (!backup(before)) { puts("REMOTE_HMI BACKUP_FAILED"); return 20; }
-    if (!set_value("vAKTIV") || state() != 0x08) {
-        puts("REMOTE_HMI SET_FAILED: rolling back to nicht_aktiv");
-        set_value("vNICHT_AKTIV");
-        return 20;
+    if (set_value("vAKTIV") && state() == 0x08) {
+        puts("REMOTE_HMI ACTIVATED_VERIFIED");
+        return 10;
     }
-    puts("REMOTE_HMI ACTIVATED_VERIFIED");
-    return 10;
+    if (state() != 0) { puts("REMOTE_HMI UNEXPECTED_STATE_AFTER_SET"); return 20; }
+    puts("REMOTE_HMI codingtool set refused/failed: trying raw block write");
+    if (raw_activate(before)) {
+        puts("REMOTE_HMI ACTIVATED_VERIFIED_RAW (codingtool refused set; not signature-updated)");
+        return 10;
+    }
+    puts("REMOTE_HMI SET_FAILED: restoring original block");
+    if (!matches(HMI, before)) store_block(before);
+    return 20;
 }
 
 int main(void)

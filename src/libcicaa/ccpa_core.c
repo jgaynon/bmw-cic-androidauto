@@ -329,7 +329,7 @@ static void cc_audio(cc_t *c, const unsigned char *p, unsigned n)
  * caps the payload at 1 KiB, so drain the ring in 1 KiB chunks. */
 static void cc_mic_send(cc_t *c)
 {
-    unsigned char b[12 + 1024];
+    unsigned char b[12 + 1000];   /* payload must fit cc_send's 1024-byte limit (12 + 1000 = 1012) */
     unsigned n;
     put32(b, 5);            /* decodeType 5 = 16 kHz mono */
     put32(b + 4, 0);        /* volume 0.0f (all-zero IEEE-754) */

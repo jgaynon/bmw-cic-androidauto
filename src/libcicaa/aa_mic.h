@@ -508,7 +508,7 @@ static void mic_poll(aa_t *a)
 unsigned cicaa_mic_read(unsigned char *dst, unsigned n)
 {
     unsigned i, w = g_mic_w, r = g_mic_r;
-    if (w - r > MIC_RING) r = w - n;      /* ring wrapped over unread data: keep the newest */
+    if (w - r > MIC_RING) r = w > n ? w - n : 0;      /* ring wrapped over unread data: keep the newest */
     for (i = 0; i < n && r + i < w; i++) dst[i] = g_mic_ring[(r + i) % MIC_RING];
     g_mic_r = r + i;
     return i;

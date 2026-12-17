@@ -105,9 +105,14 @@ int av_push(int id,const unsigned char *in,size_t n) {
   {
    aa_sps v={0};
    int ok=aa_baseline(tsps,sn,tpps,pn,&v);
-   if(logger)logger("AA SPS profile=%u level=%u %ux%u refs=%u baseline_ok=%d",
-                    (unsigned)tsps[1],v.level,v.w,v.h,v.refs,ok);
-   if(width==1280 && (!ok || v.w!=width || v.h!=height || sn+pn+8>110)) {
+   int general=0;
+   if(!ok && (tsps[1]==77 || tsps[1]==88 || tsps[1]==100 || tsps[1]==110 || tsps[1]==122 || tsps[1]==244))
+    general=aa_h264_sps(tsps,sn,tpps,pn,&v);
+   if(logger)logger("AA SPS profile=%u level=%u %ux%u refs=%u baseline_ok=%d general_ok=%d",
+                    (unsigned)tsps[1],v.level,v.w,v.h,v.refs,ok,general);
+   /* AA HD is Baseline; the CarPlay dongle sends High/Main profile at 1280x480 (top 30 MB rows;
+      taller 1280-wide streams are still clamped to 480 lines by c64avc, so keep them out here). */
+   if(width==1280 && (!(ok || (general && height <= 480)) || v.w!=width || v.h!=height || sn+pn+8>110)) {
     FILE *f=fopen(AAP_SD_ONLY,"w"); if(f)fclose(f);
     if(logger)logger("AA unsupported HD parameters, SD on reconnect");
     {rej="unsupported HD SPS";rc=-1;goto done;};

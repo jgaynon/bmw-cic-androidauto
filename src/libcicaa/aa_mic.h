@@ -11,6 +11,7 @@ static volatile int g_speech_want;
 static void mic_hold(int on) { (void)on; }
 static void mic_poll(aa_t *a) { (void)a; }
 static void mic_session_end(void) {}
+unsigned cicaa_mic_read(unsigned char *dst, unsigned n) { (void)dst; (void)n; return 0; }
 static int microphone_dispatch(aa_t *a, int id, const unsigned char *b, size_t n)
 {
     unsigned long open; int present; pb_t r;
@@ -498,5 +499,18 @@ static void mic_poll(aa_t *a)
         if (send_msg(a, 7, 0, AV_MEDIA_TS, p, sizeof p)) return;
         g_mic_unacked++; g_mic_sent++;
     }
+}
+
+/* Read captured mono mic PCM (16 kHz S16LE) for a backend other than AA (CarPlay
+ * dongle, ccpa_core.c). The AA path (mic_poll) is the only other reader of g_mic_r
+ * and is never active at the same time as another backend. Keeps only the newest
+ * n bytes when the reader fell behind (the capture thread never waits for it). */
+unsigned cicaa_mic_read(unsigned char *dst, unsigned n)
+{
+    unsigned i, w = g_mic_w, r = g_mic_r;
+    if (w - r > MIC_RING) r = w - n;      /* ring wrapped over unread data: keep the newest */
+    for (i = 0; i < n && r + i < w; i++) dst[i] = g_mic_ring[(r + i) % MIC_RING];
+    g_mic_r = r + i;
+    return i;
 }
 #endif /* CICAA_HOST_TEST */

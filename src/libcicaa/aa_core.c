@@ -334,6 +334,15 @@ int cicaa_input(int kind, int code, int value)
 #endif
     return ok ? 0 : -1;
 }
+/* Other backends (ccpa_core.c) drain the same plugin input queue: 1 = got one. */
+int cicaa_input_pop(int *kind, int *code, int *value)
+{
+    int ok = 0;
+    pthread_mutex_lock(&g_inmu);
+    if (g_inw != g_inr) { unsigned i = g_inr++ % 32; *kind = g_inq[i].kind; *code = g_inq[i].code; *value = g_inq[i].val; ok = 1; }
+    pthread_mutex_unlock(&g_inmu);
+    return ok;
+}
 int cicaa_projection(void) { return g_proj; }
 void cicaa_project(void) { g_proj_req = 1; }
 /* Microphone / AA voice (aa_mic.h). The plugin calls cicaa_mic_hold(1) when the AA picture
@@ -341,6 +350,9 @@ void cicaa_project(void) { g_proj_req = 1; }
  * (car microphone + speech output) is needed now; it requests/releases 0x31 on the HMI thread. */
 void cicaa_mic_hold(int on) { mic_hold(on); }
 int cicaa_speech_want(void) { return g_speech_want; }
+/* Other backends (ccpa_core.c): 1 = microphone connection needed (dongle asks for
+ * the car mic), 0 = none. AA's own speech_tick() computes the same value. */
+void cicaa_speech_want_set(int want) { g_speech_want = want; }
 /* Plugin (HMI thread): 1 once connection 0x58 is granted, 0 right before it is released.
  * The first call switches the gate on: from then on FABNavi is written only while 1. */
 /* Plugin (HMI thread): 1 while the microphone connection (0x2E) is granted, 0 when it goes. */

@@ -130,7 +130,7 @@ def build_libcicaa(t, b, mbedtls):
     patched = patched_sources(b, mbedtls)
     srcs = [patched.get(f.name, f) for f in sorted((mbedtls / 'library').glob('*.c'))
             if f.name not in ('net_sockets.c', 'timing.c')]
-    srcs += [SRC / 'libcicaa' / (n + '.c') for n in ('aa_core', 'aa_usb_qnx', 'aa_usb_recover', 'cicaa', 'aa_video', 'aa_video_native')]
+    srcs += [SRC / 'libcicaa' / (n + '.c') for n in ('aa_core', 'aa_usb_qnx', 'aa_usb_recover', 'ccpa_core', 'cicaa', 'aa_video', 'aa_video_native')]
     objs = []
     cfg = (SRC / 'libcicaa/cicaa_config.h').stat().st_mtime   # mbed TLS objects depend on it
     for f in srcs:
@@ -311,12 +311,31 @@ def c64avc_blob(b, image):
     return struct.pack('<5I', 0x42504141, 1, addr, len(data), fnv1a(data)) + data, info
 
 
+def prebuilt_blob(blob_dir, name):
+    """Copy a prebuilt AAPB blob file (the format c64avc_blob returns) when the TI C6000
+    tools are not installed: --blobs DIR / C64AVC_BLOBS. Same header checks as dspload blob."""
+    p = Path(blob_dir) / name
+    data = p.read_bytes()
+    if len(data) < 20 + 0x24 or data[:4] != b'AAPB':
+        raise SystemExit(f'{p}: no AAPB blob header')
+    magic, fmt, addr, length, fnv = struct.unpack_from('<5I', data, 0)
+    body = data[20:]
+    if fmt != 1 or len(body) != length or fnv1a(body) != fnv:
+        raise SystemExit(f'{p}: bad AAPB header (format/length/fnv)')
+    if struct.unpack_from('<I', body, 0)[0] != 0x42435641:
+        raise SystemExit(f'{p}: no AVCB blob header')
+    return data, f'0x{addr:08x} {len(body)} bytes fnv 0x{fnv:08x} (prebuilt)'
+
+
 def main():
     global HD
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', default=str(ROOT / 'out'))
     ap.add_argument('--sd', action='store_true', help='800x480 build without the C1A/C13 720p route (HD is the default)')
     ap.add_argument('--hd', action='store_true', help=argparse.SUPPRESS)   # old flag: HD is the default now
+    ap.add_argument('--blobs', default=os.environ.get('C64AVC_BLOBS', ''),
+                    help='directory with prebuilt h264blob*.bin (AAPB format) to use instead of building the '
+                         'DSP blobs with the TI C6000 tools (C6X_ROOT)')
     args = ap.parse_args()
     HD = not args.sd
     out = Path(args.out)
@@ -357,7 +376,7 @@ def main():
     for img, name in (('2356132', 'h264blob.bin'), ('2363004', 'h264blob_2363004.bin'),
                       ('2362340', 'h264blob_2362340.bin'), ('2362232', 'h264blob_2362232.bin'),
                       ('2026684', 'h264blob_2026684.bin')):
-        data, info = c64avc_blob(b, img)
+        data, info = prebuilt_blob(args.blobs, name) if args.blobs else c64avc_blob(b, img)
         (pay / 'cpldsp' / name).write_bytes(data)
         print(f'  cpldsp/{name:22s} {info}')
     script = (ROOT / 'installer/copie_scr.plain.sh').read_text().replace('@VERSION@', ver)

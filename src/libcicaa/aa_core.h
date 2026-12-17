@@ -33,4 +33,14 @@ typedef struct aa_pki {
 int aa_session(aa_transport_t *t, const aa_pki_t *pki, aa_log_fn lg, aa_status_fn st,
                char *summary, size_t summary_len);
 
+/* Pops one queued plugin input event (cicaa_input); 1 = got one. For other backends. */
+int cicaa_input_pop(int *kind, int *code, int *value);
+
+/* Car microphone (aa_mic.h), shared by AA and other backends (CarPlay dongle):
+ * read captured mono PCM (16 kHz S16LE) out of the ring, and set/clear the
+ * speech-route request (1 = microphone connection, 2 = voice connection; the plugin
+ * polls cicaa_speech_want()). The capture is held by the plugin via cicaa_mic_hold(). */
+unsigned cicaa_mic_read(unsigned char *dst, unsigned n);
+void cicaa_speech_want_set(int want);
+
 #endif

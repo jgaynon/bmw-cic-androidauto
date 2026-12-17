@@ -2316,6 +2316,13 @@ extern "C" void* aap_create(bmw::IDispatcher& dispatcher, const char* name,
     bmw::PluginApp* app = new bmw::PluginApp(dispatcher, bmw::BasicString<char>(name), dependencies, parameters);
     if (!app) return 0;
     g_logs = file_exists(AAP_LOGS_ON); aal1_logs = g_logs;
+    if (!g_logs) {   /* logging ON by default: create logs.on at load (the file also
+                        enables libcicaa's/cicaalive's logging, which check for it).
+                        The Logs button still turns it off for this session. */
+        mkdir(AAP_LOGDIR, 0755);
+        int f = open(AAP_LOGS_ON, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+        if (f >= 0) { close(f); g_logs = 1; aal1_logs = 1; }
+    }
     add(app, ACTION_CONNECT, &onConnect);
     add(app, ACTION_DISCONNECT, &onDisconnectButton);
     add(app, ACTION_AUDIO, &onSwitchAudio);

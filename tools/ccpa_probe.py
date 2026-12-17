@@ -125,6 +125,7 @@ def main():
                     help='comma-separated commands sent after video starts, e.g. "right,right,press,down,back" '
                          '(names from ' + ', '.join(sorted(INPUT_CMDS)) + ', press, or numbers)')
     ap.add_argument('--script-delay', type=float, default=1.5, help='seconds between script commands')
+    ap.add_argument('--lhd', action='store_true', help='send hand_drive_mode=0 (left-hand drive); default is RHD=1')
     a = ap.parse_args()
 
     dev = None
@@ -146,7 +147,7 @@ def main():
     tx(send_file('/tmp/screen_dpi', u32(a.dpi)))
     tx(frame(0x01, struct.pack('<7I', a.width, a.height, a.fps, 5, 49152, 2, 2)))
     tx(send_file('/tmp/night_mode', u32(0)))
-    tx(send_file('/tmp/hand_drive_mode', u32(0)))
+    tx(send_file('/tmp/hand_drive_mode', u32(0 if a.lhd else 1)))
     tx(send_file('/tmp/charge_mode', u32(1)))
     tx(send_file('/etc/box_name', b'BMW CIC'))
     tx(frame(0x19, json.dumps({'mediaDelay': 300, 'syncTime': int(time.time()),

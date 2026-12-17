@@ -187,11 +187,24 @@ static void cc_config(cc_t *c)
     }
 }
 
+/* driver.txt: "left" forces LHD; anything else (or no file) = right (this car is RHD). */
+static int cc_driver_right(void)
+{
+    char b[16]; int n; const char *p = b;
+    int fd = open(AAP_DRIVER_TXT, O_RDONLY);
+    if (fd < 0) return 1;
+    n = (int)read(fd, b, sizeof b - 1); close(fd);
+    if (n <= 0) return 1;
+    b[n] = 0;
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') ++p;
+    return !(*p == 'l' || *p == 'L');
+}
+
 static int cc_start(cc_t *c)
 {
     unsigned char o[28];
     char js[160];
-    int r = 0;
+    int r = 0, rhd = cc_driver_right();
     put32(o, c->w); put32(o + 4, c->h); put32(o + 8, c->fps);
     put32(o + 12, 5);        /* format */
     put32(o + 16, 49152);    /* packetMax */
@@ -200,7 +213,7 @@ static int cc_start(cc_t *c)
     r |= cc_file_u32(c, "/tmp/screen_dpi", c->dpi);
     r |= cc_send(c, T_OPEN, o, sizeof o);
     r |= cc_file_u32(c, "/tmp/night_mode", 0);
-    r |= cc_file_u32(c, "/tmp/hand_drive_mode", 0);     /* LHD */
+    r |= cc_file_u32(c, "/tmp/hand_drive_mode", rhd ? 1 : 0);     /* RHD by default; driver.txt "left" overrides */
     r |= cc_file_u32(c, "/tmp/charge_mode", 1);
     r |= cc_file(c, "/etc/box_name", "BMW CIC", 7);
     snprintf(js, sizeof js, "{\"mediaDelay\":%u,\"syncTime\":%lu,\"androidAutoSizeW\":%u,\"androidAutoSizeH\":%u}",

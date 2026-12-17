@@ -431,13 +431,14 @@ static int gps_off(void)
     while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') ++p;
     return (p[0] == 'o' || p[0] == 'O') && (p[1] == 'f' || p[1] == 'F');
 }
-/* driver.txt: "right" for right-hand drive; anything else (or no file) = left. */
+/* driver.txt: "left" for left-hand drive; anything else (or no file) = right:
+ * this fork targets a RHD car, so RHD is the default. */
 static int driver_right(void)
 {
     char b[16]; const char *p = b;
-    if (!read_small(AAP_DRIVER_TXT, b, sizeof b)) return 0;
+    if (!read_small(AAP_DRIVER_TXT, b, sizeof b)) return 1;
     while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') ++p;
-    return *p == 'r' || *p == 'R';
+    return !(*p == 'l' || *p == 'L');
 }
 static int send_sd_response(aa_t *a)
 {

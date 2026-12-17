@@ -189,6 +189,16 @@ def build_dspload(t, b):
     return out
 
 
+def build_codingauto(t, b):
+    o = b / 'codingauto.o'
+    t.run('ntosh-gcc-3.3.5', ['-m4', '-ml', '-std=c99', '-D_QNX_SOURCE', '-Os', '-Wall',
+                              '-I' + str(SRC / 'common'), '-c', ROOT / 'installer/codingauto.c', '-o', o])
+    out = b / 'codingauto'
+    t.run('ntosh-gcc-3.3.5', ['-m4', '-ml', o, '-o', out])
+    t.run('ntosh-strip', [out])
+    return out
+
+
 def build_cpldspload(t, b):
     o = b / 'cpldspload.o'
     t.run('ntosh-gcc-3.3.5', ['-m4', '-ml', '-std=c99', '-D_QNX_SOURCE', '-Os', '-Wall',
@@ -353,6 +363,7 @@ def main():
         'dspload': build_dspload(t, b),
         'aadsp': build_aadsp(t, b),
         'aapsplash': build_aapsplash(t, b),
+        'codingauto': build_codingauto(t, b),
         'AAPlugin.so': build_plugin(t, b),
     }
     print(f"Warnings: {t.warn['own']} in our code, {t.warn['mbedtls']} in mbed TLS (not shown)")

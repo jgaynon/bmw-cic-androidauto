@@ -269,6 +269,19 @@ for ALT in /mnt/hbuser/*/ro/Plugins; do
  for S in xml manifest; do inst "$PAY/AAPlugin.$S" "$ALT/AAP/AAPlugin.$S" 644; done
  ls -l "$ALT/AAP"
 done
+prog "95 CHECKING REMOTE_HMI"
+CODER=/tmp/aap_codingauto
+cp "$PAY/codingauto" "$CODER" && chmod 755 "$CODER" &&
+ "$V" verify "$CODER" "$PAY/codingauto" || { echo CODER_BAD; flush; exit 87; }
+mkdir -p "$USB/AADUMP"
+(cd "$USB" && "$CODER")
+CODING_RC=$?
+rm -f "$CODER"
+case "$CODING_RC" in
+ 0) ;;
+ 10) CHANGED=1 ;;
+ *) echo "REMOTE_HMI ERROR $CODING_RC"; flush; exit 88 ;;
+esac
 ls -l "$TARGET" "$DIR"
 flush
 if [ "$CHANGED" = 1 ]; then

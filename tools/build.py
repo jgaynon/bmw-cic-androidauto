@@ -39,10 +39,21 @@ def version():
     raise SystemExit('AAP_VERSION not found')
 
 
+def find_qnx_root():
+    """Return local QNX 6.3.0 root if present, else None (falls back to C:/QNX630)."""
+    for p in (ROOT.parent / 'toolchains' / 'qnx630', ROOT.parent / '_toolchain'):
+        if (p / 'host/win32/x86/usr/bin' / exe('ntosh-gcc-3.3.5')).exists():
+            return p
+    return None
+
+
 class Tool:
     def __init__(self):
-        self.host = Path(os.environ.get('QNX_HOST', 'C:/QNX630/host/win32/x86'))
-        self.target = Path(os.environ.get('QNX_TARGET', 'C:/QNX630/target/qnx6'))
+        qnx = find_qnx_root()
+        default_host = str(qnx / 'host/win32/x86') if qnx else 'C:/QNX630/host/win32/x86'
+        default_target = str(qnx / 'target/qnx6') if qnx else 'C:/QNX630/target/qnx6'
+        self.host = Path(os.environ.get('QNX_HOST', default_host))
+        self.target = Path(os.environ.get('QNX_TARGET', default_target))
         self.bin = self.host / 'usr/bin'
         if not (self.bin / exe('ntosh-gcc-3.3.5')).exists():
             raise SystemExit(f'QNX SH toolchain not found in {self.bin} (set QNX_HOST)')
@@ -292,8 +303,9 @@ def find_c6x_root():
     env = os.environ.get('C6X_ROOT')
     if env:
         return Path(env)
-    for p in (ROOT.parent / 'c6000_7.4.24', ROOT / 'c6000_7.4.24',
-              Path.home() / 'Downloads' / 'c6000_7.4.24', Path('C:/ti/c6000_7.4.24')):
+    for p in (ROOT.parent / 'toolchains' / 'c6000_7.4.24', ROOT.parent / 'c6000_7.4.24',
+              ROOT / 'c6000_7.4.24', Path.home() / 'Downloads' / 'c6000_7.4.24',
+              Path('C:/ti/c6000_7.4.24')):
         if (p / 'bin' / exe('cl6x')).exists():
             return p
     return ROOT.parent / 'c6000_7.4.24'

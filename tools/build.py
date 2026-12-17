@@ -287,12 +287,24 @@ def git_bash():
     raise SystemExit('Git for Windows bash not found (needed for src/c64avc/scripts/dsp_build.sh)')
 
 
+def find_c6x_root():
+    """TI C6000 CGT 7.4.24 root: C6X_ROOT if set, else the usual local install locations."""
+    env = os.environ.get('C6X_ROOT')
+    if env:
+        return Path(env)
+    for p in (ROOT.parent / 'c6000_7.4.24', ROOT / 'c6000_7.4.24',
+              Path.home() / 'Downloads' / 'c6000_7.4.24', Path('C:/ti/c6000_7.4.24')):
+        if (p / 'bin' / exe('cl6x')).exists():
+            return p
+    return ROOT.parent / 'c6000_7.4.24'
+
+
 def c64avc_blob(b, image):
     """src/c64avc's DSP blob for one DSP image (scripts/dsp_build.sh, TI cgt in C6X_ROOT), in the file format the
     port's dspload reads: "AAPB" header (5 LE words: magic, format 1, load address, length, FNV-1a of the data)."""
-    root = Path(os.environ.get('C6X_ROOT', Path.home() / 'Downloads/c6000_7.4.24'))
+    root = find_c6x_root()
     if not (root / 'bin' / exe('cl6x')).exists():
-        raise SystemExit(f'TI C6000 code generation tools not found in {root} (set C6X_ROOT)')
+        raise SystemExit(f'TI C6000 code generation tools not found in {root} (install TI CGT 7.4.24 there or set C6X_ROOT)')
     dsp = ROOT / 'src' / 'c64avc'
     out = b / 'c64avc'
     shim = b / 'pyshim'

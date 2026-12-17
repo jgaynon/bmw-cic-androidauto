@@ -11,6 +11,7 @@ message and saves the H.264 stream to a file you can play with ffplay.
 """
 import argparse
 import json
+import os
 import struct
 import sys
 import time
@@ -24,6 +25,13 @@ NAMES = {0x01: 'Open', 0x02: 'Plugged', 0x03: 'Phase', 0x04: 'Unplugged', 0x06: 
          0x07: 'Audio', 0x08: 'Command', 0x0a: 'BtAddress', 0x0c: 'BtPIN', 0x0d: 'BtName',
          0x0e: 'WifiName', 0x12: 'BtPaired', 0x14: 'Manufacturer', 0x19: 'BoxSettings',
          0x2a: 'Media', 0xcc: 'SoftwareVersion'}
+
+# Same command values as src/libcicaa/ccpa_core.c (node-CarPlay CommandMapping).
+INPUT_CMDS = {
+    'left': 100, 'right': 101, 'select_down': 104, 'select_up': 105, 'back': 106,
+    'up': 113, 'down': 114, 'home': 200, 'playpause': 203, 'next': 204, 'prev': 205,
+}
+# iDrive actions in ccpa_core.c: press = 23 down (104) then up (105); directions/back/home on down.
 
 
 def frame(msg_type, payload=b''):
@@ -43,6 +51,64 @@ def cmd(v):
     return frame(0x08, u32(v))
 
 
+def parse_script(s):
+    out = []
+    for tok in s.split(','):
+        tok = tok.strip().lower()
+        if not tok:
+            continue
+        if tok in INPUT_CMDS:
+            out.append(INPUT_CMDS[tok])
+        elif tok == 'press':
+            out.extend([104, 105])
+        else:
+            out.append(int(tok, 0))
+    return out
+
+
+class KeyReader:
+    """Non-blocking single-key reader (msvcrt on Windows, termios on Unix)."""
+    def __init__(self):
+        self.win = os.name == 'nt'
+        self.saved = None
+        if self.win:
+            import msvcrt
+            self.msvcrt = msvcrt
+        else:
+            import termios, tty, select
+            self.termios, self.tty, self.select = termios, tty, select
+            if sys.stdin.isatty():
+                self.saved = termios.tcgetattr(sys.stdin)
+                tty.setcbreak(sys.stdin)
+
+    def close(self):
+        if self.saved is not None:
+            self.termios.tcsetattr(sys.stdin, self.termios.TCSADRAIN, self.saved)
+            self.saved = None
+
+    def read(self):
+        if self.win:
+            if not self.msvcrt.kbhit():
+                return None
+            c = self.msvcrt.getwch()
+            if c in ('\x00', '\xe0'):
+                c2 = self.msvcrt.getwch()
+                return {'H': 'up', 'P': 'down', 'K': 'left', 'M': 'right'}.get(c2)
+            return {'\r': 'press', '\n': 'press', ' ': 'select_down', '\x08': 'back',
+                    '\x1b': 'back', 'h': 'home', 'p': 'playpause', 'n': 'next', 'b': 'prev'}.get(c.lower())
+        if not sys.stdin.isatty():
+            return None
+        r, _, _ = self.select.select([sys.stdin], [], [], 0)
+        if not r:
+            return None
+        c = sys.stdin.read(1)
+        if c == '\x1b':
+            rest = sys.stdin.read(2) if self.select.select([sys.stdin], [], [], 0.02)[0] else ''
+            return {'[A': 'up', '[B': 'down', '[D': 'left', '[C': 'right'}.get(rest, 'back')
+        return {'\n': 'press', ' ': 'select_down', '\x7f': 'back', 'h': 'home',
+                'p': 'playpause', 'n': 'next', 'b': 'prev'}.get(c.lower())
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--width', type=int, default=800)
@@ -52,6 +118,13 @@ def main():
     ap.add_argument('--seconds', type=int, default=60)
     ap.add_argument('--out', default='ccpa.h264')
     ap.add_argument('--usb-audio', action='store_true', help='audio over USB instead of phone Bluetooth')
+    ap.add_argument('--input', action='store_true',
+                    help='send CarPlay input commands from the keyboard (arrows, Enter=press, Backspace=back, '
+                         'H=home, P=play/pause, N=next, B=previous)')
+    ap.add_argument('--script', default='',
+                    help='comma-separated commands sent after video starts, e.g. "right,right,press,down,back" '
+                         '(names from ' + ', '.join(sorted(INPUT_CMDS)) + ', press, or numbers)')
+    ap.add_argument('--script-delay', type=float, default=1.5, help='seconds between script commands')
     a = ap.parse_args()
 
     dev = None
@@ -86,48 +159,78 @@ def main():
     wifi_sent = False
     frames = 0
     buf = b''
-    with open(a.out, 'wb') as out:
-        while time.time() - t0 < a.seconds:
-            now = time.time()
-            if now - last_hb >= 2:
-                tx(frame(0xAA))
-                last_hb = now
-            if not wifi_sent and now - t0 >= 1:
-                tx(cmd(1002))
-                wifi_sent = True
-            try:
-                buf += bytes(ep_in.read(65536, timeout=100))
-            except usb.core.USBTimeoutError:
-                continue
-            while len(buf) >= 16:
-                magic, ln, typ, chk = struct.unpack('<IIII', buf[:16])
-                if magic != MAGIC or chk != typ ^ 0xFFFFFFFF:
-                    print('bad header', buf[:16].hex())
-                    buf = buf[1:]
+    script = parse_script(a.script)
+    script_i = 0
+    script_at = None
+    if a.input:
+        print('input: arrows=knob/back? (Left/Right/Up/Down), Enter=press, Backspace=back, H=home, '
+              'P=play/pause, N=next, B=prev; Ctrl+C to stop')
+        keys = KeyReader()
+    else:
+        keys = None
+    try:
+        with open(a.out, 'wb') as out:
+            while time.time() - t0 < a.seconds:
+                now = time.time()
+                if now - last_hb >= 2:
+                    tx(frame(0xAA))
+                    last_hb = now
+                if not wifi_sent and now - t0 >= 1:
+                    tx(cmd(1002))
+                    wifi_sent = True
+                if keys is not None:
+                    k = keys.read()
+                    if k in INPUT_CMDS:
+                        v = INPUT_CMDS[k]
+                        tx(cmd(v))
+                        print(f'[{now - t0:6.1f}] input {k} -> Command {v}')
+                    elif k == 'press':
+                        tx(cmd(INPUT_CMDS['select_down'])); time.sleep(0.12); tx(cmd(INPUT_CMDS['select_up']))
+                        print(f'[{now - t0:6.1f}] input press -> Command 104 then 105')
+                if script and frames and script_i < len(script):
+                    if script_at is None:
+                        script_at = now + a.script_delay
+                    if now >= script_at:
+                        v = script[script_i]; script_i += 1; script_at = now + a.script_delay
+                        tx(cmd(v))
+                        names = {val: name for name, val in INPUT_CMDS.items()}
+                        print(f'[{now - t0:6.1f}] script -> Command {v} ({names.get(v, "?")})')
+                try:
+                    buf += bytes(ep_in.read(65536, timeout=100))
+                except usb.core.USBTimeoutError:
                     continue
-                if len(buf) < 16 + ln:
-                    break
-                p = buf[16:16 + ln]
-                buf = buf[16 + ln:]
-                name = NAMES.get(typ, f'0x{typ:02x}')
-                if typ == 0x06:
-                    w, h, flags = struct.unpack('<III', p[:12])
-                    out.write(p[20:])
-                    frames += 1
-                    if frames == 1 or frames % 100 == 0:
-                        print(f'[{now - t0:6.1f}] Video {w}x{h} flags={flags:#x} frames={frames}')
-                    if frames % 150 == 0:
-                        tx(cmd(12))
-                elif typ == 0x07:
-                    dt, vol, at = struct.unpack('<IfI', p[:12])
-                    extra = f'cmd={p[12]}' if len(p) == 13 else f'pcm={len(p) - 12}B'
-                    if len(p) <= 16:
-                        print(f'[{now - t0:6.1f}] Audio decode={dt} type={at} {extra}')
-                elif typ in (0x0d, 0x0e, 0x19, 0xcc, 0x0a, 0x12):
-                    print(f'[{now - t0:6.1f}] {name}: {p.decode("ascii", "replace")}')
-                else:
-                    vals = [struct.unpack_from('<I', p, i)[0] for i in range(0, min(len(p), 32) - 3, 4)]
-                    print(f'[{now - t0:6.1f}] {name} len={ln} {vals}')
+                while len(buf) >= 16:
+                    magic, ln, typ, chk = struct.unpack('<IIII', buf[:16])
+                    if magic != MAGIC or chk != typ ^ 0xFFFFFFFF:
+                        print('bad header', buf[:16].hex())
+                        buf = buf[1:]
+                        continue
+                    if len(buf) < 16 + ln:
+                        break
+                    p = buf[16:16 + ln]
+                    buf = buf[16 + ln:]
+                    name = NAMES.get(typ, f'0x{typ:02x}')
+                    if typ == 0x06:
+                        w, h, flags = struct.unpack('<III', p[:12])
+                        out.write(p[20:])
+                        frames += 1
+                        if frames == 1 or frames % 100 == 0:
+                            print(f'[{now - t0:6.1f}] Video {w}x{h} flags={flags:#x} frames={frames}')
+                        if frames % 150 == 0:
+                            tx(cmd(12))
+                    elif typ == 0x07:
+                        dt, vol, at = struct.unpack('<IfI', p[:12])
+                        extra = f'cmd={p[12]}' if len(p) == 13 else f'pcm={len(p) - 12}B'
+                        if len(p) <= 16:
+                            print(f'[{now - t0:6.1f}] Audio decode={dt} type={at} {extra}')
+                    elif typ in (0x0d, 0x0e, 0x19, 0xcc, 0x0a, 0x12):
+                        print(f'[{now - t0:6.1f}] {name}: {p.decode("ascii", "replace")}')
+                    else:
+                        vals = [struct.unpack_from('<I', p, i)[0] for i in range(0, min(len(p), 32) - 3, 4)]
+                        print(f'[{now - t0:6.1f}] {name} len={ln} {vals}')
+    finally:
+        if keys is not None:
+            keys.close()
     print(f'done: {frames} video frames -> {a.out}')
 
 

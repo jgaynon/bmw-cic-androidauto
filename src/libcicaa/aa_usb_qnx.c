@@ -372,6 +372,12 @@ int aa_usb_open2(aa_log_fn lg, aa_status_fn st, int wait_s, int want_ccpa, aa_tr
     memset(&hi, 0, sizeof hi);
     if (usbd_hcd_info(g_conn, &hi) == 0)
         lg("USB hcd ctrl=%.8s caps=0x%x ndev=%d", hi.controller, (unsigned)hi.capabilities, hi.ndev);
+    for (rc = 0; rc < 4; ++rc) {   /* OHCI 0, OHCI 1, EHCI, ... */
+        memset(&hi, 0, sizeof hi);
+        if (usbd_hcd_ext_info(g_conn, (unsigned)rc, &hi) != 0) break;
+        lg("USB hcd[%u] ctrl=%.8s caps=0x%x ndev=%d", rc, hi.controller, (unsigned)hi.capabilities, hi.ndev);
+    }
+    aa_ehci_log(lg, "at open");
     sleep(1);   /* let existing devices be reported (1 s is enough; was 2) */
     for (s = 0; s < wait_s; ++s) {
         if (want_ccpa && find_inst(2, &in)) {
@@ -424,6 +430,7 @@ int aa_usb_open2(aa_log_fn lg, aa_status_fn st, int wait_s, int want_ccpa, aa_tr
         sleep(1);
     }
     lg("USB no %s after %d s", want_ccpa == 2 ? "CarPlay dongle" : "accessory", wait_s);
+    aa_ehci_log(lg, want_ccpa == 2 ? "after the dongle scan" : "after the accessory scan");
     return -2;
 }
 

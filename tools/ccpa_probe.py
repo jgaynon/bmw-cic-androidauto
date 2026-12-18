@@ -260,13 +260,13 @@ def main():
                     elif typ == 0x07:
                         dt, vol, at = struct.unpack('<IfI', p[:12])
                         if len(p) == 13:
-                            cmd = struct.unpack('<b', p[12:13])[0]
-                            print(f'[{now - t0:6.1f}] Audio decode={dt} type={at} cmd={cmd}')
+                            acmd = struct.unpack('<b', p[12:13])[0]
+                            print(f'[{now - t0:6.1f}] Audio decode={dt} type={at} cmd={acmd}')
                             if a.mic:
-                                if cmd in (4, 8):
+                                if acmd in (4, 8):
                                     mic_on = True; next_mic = 0.0
-                                    print(f'[{now - t0:6.1f}] mic requested (cmd={cmd}) -> SendAudio silent 16k mono')
-                                elif cmd in (5, 9):
+                                    print(f'[{now - t0:6.1f}] mic requested (cmd={acmd}) -> SendAudio silent 16k mono')
+                                elif acmd in (5, 9):
                                     mic_on = False
                         elif len(p) <= 16:
                             print(f'[{now - t0:6.1f}] Audio decode={dt} type={at} len={len(p)}')

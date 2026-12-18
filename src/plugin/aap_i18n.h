@@ -36,25 +36,25 @@ static int aap_lang_from_cic(int e) {
 
 struct AapText { const char* t[AAP_LANGS]; };
 static const AapText kAapTexts[] = {
- {{"Starting AA 10%", "Arrancando AA 10%", "AA startet 10%", "Démarrage AA 10%", "Avvio AA 10%", "AA starten 10%", "A iniciar AA 10%"}},
+ {{"Starting 10%", "Arrancando 10%", "Startet 10%", "Démarrage 10%", "Avvio 10%", "Starten 10%", "A iniciar 10%"}},
  {{"Waiting for phone 20%", "Esperando móvil 20%", "Warte auf Telefon 20%", "Attente du téléphone 20%", "Attesa telefono 20%", "Wachten op telefoon 20%", "A aguardar telemóvel 20%"}},
  {{"Connecting phone 30%", "Conectando móvil 30%", "Verbinde Telefon 30%", "Connexion du téléphone 30%", "Connessione telefono 30%", "Telefoon verbinden 30%", "A ligar telemóvel 30%"}},
  {{"Preparing video 50%", "Preparando vídeo 50%", "Video vorbereiten 50%", "Préparation vidéo 50%", "Preparazione video 50%", "Video voorbereiden 50%", "A preparar vídeo 50%"}},
  {{"Preparing music 70%", "Preparando música 70%", "Musik vorbereiten 70%", "Préparation musique 70%", "Preparazione musica 70%", "Muziek voorbereiden 70%", "A preparar música 70%"}},
- {{"Opening AA 90%", "Abriendo AA 90%", "AA öffnen 90%", "Ouverture AA 90%", "Apertura AA 90%", "AA openen 90%", "A abrir AA 90%"}},
- {{"AA connected 100%", "AA conectado 100%", "AA verbunden 100%", "AA connecté 100%", "AA connesso 100%", "AA verbonden 100%", "AA ligado 100%"}},
+ {{"Opening 90%", "Abriendo 90%", "Öffnen 90%", "Ouverture 90%", "Apertura 90%", "Openen 90%", "A abrir 90%"}},
+ {{"Connected 100%", "Conectado 100%", "Verbunden 100%", "Connecté 100%", "Connesso 100%", "Verbonden 100%", "Ligado 100%"}},
  {{"Reconnecting phone", "Reconectando móvil", "Telefon erneut verbinden", "Reconnexion du téléphone", "Riconnessione telefono", "Telefoon opnieuw verbinden", "A voltar a ligar o telemóvel"}},
- {{"AA disconnected", "AA desconectado", "AA getrennt", "AA déconnecté", "AA disconnesso", "AA niet verbonden", "AA desligado"}},
+ {{"Disconnected", "Desconectado", "Getrennt", "Déconnecté", "Disconnesso", "Niet verbonden", "Desligado"}},
  {{"Check the phone cable", "Revisa el cable del móvil", "Telefonkabel prüfen", "Vérifiez le câble du téléphone", "Controlla il cavo del telefono", "Controleer de telefoonkabel", "Verifique o cabo do telemóvel"}},
- {{"Unable to start AA", "No se pudo iniciar AA", "AA konnte nicht starten", "Démarrage AA impossible", "Avvio AA non riuscito", "AA starten mislukt", "Não foi possível iniciar AA"}},
- {{"Unable to show AA", "No se pudo mostrar AA", "AA kann nicht angezeigt werden", "Affichage AA impossible", "Impossibile mostrare AA", "AA weergeven mislukt", "Não foi possível mostrar AA"}},
+ {{"Unable to start", "No se pudo iniciar", "Start nicht möglich", "Démarrage impossible", "Avvio non riuscito", "Starten mislukt", "Não foi possível iniciar"}},
+ {{"Unable to show", "No se pudo mostrar", "Anzeige nicht möglich", "Affichage impossible", "Visualizzazione non riuscita", "Weergeven mislukt", "Não foi possível mostrar"}},
  {{"Connect the phone via USB...", "Conecta el móvil por USB...", "Telefon per USB verbinden...", "Branchez le téléphone en USB...", "Collega il telefono via USB...", "Sluit de telefoon aan via USB...", "Ligue o telemóvel por USB..."}},
  {{"Closing previous video, wait a few seconds", "Cerrando vídeo anterior, espera unos segundos", "Vorheriges Video wird beendet, bitte warten", "Fermeture de la vidéo précédente, patientez", "Chiusura video precedente, attendi qualche secondo", "Vorige video wordt gesloten, even geduld", "A fechar o vídeo anterior, aguarde"}},
  {{"libcicaa.so missing (install)", "Falta libcicaa.so (instalar)", "libcicaa.so fehlt (installieren)", "libcicaa.so manquant (installer)", "Manca libcicaa.so (installare)", "libcicaa.so ontbreekt (installeren)", "Falta libcicaa.so (instalar)"}},
  {{"Could not load libcicaa.so", "No se pudo cargar libcicaa.so", "libcicaa.so konnte nicht geladen werden", "Impossible de charger libcicaa.so", "Impossibile caricare libcicaa.so", "Kan libcicaa.so niet laden", "Não foi possível carregar libcicaa.so"}},
  {{"libcicaa.so incompatible", "libcicaa.so incompatible", "libcicaa.so inkompatibel", "libcicaa.so incompatible", "libcicaa.so incompatibile", "libcicaa.so niet compatibel", "libcicaa.so incompatível"}},
  {{"Already running", "Ya en marcha", "Läuft bereits", "Déjà en cours", "Già in esecuzione", "Draait al", "Já em execução"}},
- {{"Error starting AA", "Error arrancando AA", "Fehler beim Starten von AA", "Erreur au démarrage d'AA", "Errore avvio AA", "Fout bij starten AA", "Erro ao iniciar AA"}},
+ {{"Error starting", "Error al iniciar", "Fehler beim Starten", "Erreur au démarrage", "Errore all'avvio", "Fout bij starten", "Erro ao iniciar"}},
  {{"Error creating thread", "Error creando hilo", "Fehler beim Erstellen des Threads", "Erreur de creation du thread", "Errore creazione thread", "Fout bij maken thread", "Erro ao criar thread"}},
  {{"Could not load the patched DSP (reinstall)", "No se pudo cargar el DSP parcheado (reinstalar)", "Gepatchter DSP nicht ladbar (neu installieren)", "Impossible de charger le DSP modifié (réinstaller)", "Impossibile caricare il DSP modificato (reinstallare)", "Gepatchte DSP niet geladen (opnieuw installeren)", "Não foi possível carregar o DSP (reinstalar)"}},
  {{"Wrong HMI thread", "Hilo HMI distinto", "Falscher HMI-Thread", "Mauvais thread HMI", "Thread HMI errato", "Verkeerde HMI-thread", "Thread HMI errado"}},
@@ -122,6 +122,8 @@ static const AapText kAapTexts[] = {
  {{"AA: session active", "AA: sesión activa", "AA: Sitzung aktiv", "AA : session active", "AA: sessione attiva", "AA: sessie actief", "AA: sessão ativa"}},
  {{"AA: AOA accessory detected", "AA: accesorio AOA detectado", "AA: AOA-Zubehoer erkannt", "AA : accessoire AOA détecté", "AA: accessorio AOA rilevato", "AA: AOA-accessoire gevonden", "AA: acessório AOA detetado"}},
  {{"AA: phone detected, switching to AOA", "AA: móvil detectado, cambiando a AOA", "AA: Telefon erkannt, wechsle zu AOA", "AA : téléphone détecté, passage en AOA", "AA: telefono rilevato, passaggio ad AOA", "AA: telefoon gevonden, overschakelen naar AOA", "AA: telemóvel detetado, a mudar para AOA"}},
+ {{"Night mode: On", "Modo noche: Sí", "Nachtmodus: Ein", "Mode nuit : Oui", "Modalità notte: Sì", "Nachtmodus: Aan", "Modo noturno: Sim"}},
+ {{"Night mode: Off", "Modo noche: No", "Nachtmodus: Aus", "Mode nuit : Non", "Modalità notte: No", "Nachtmodus: Uit", "Modo noturno: Não"}},
 };
 
 static int aap_streq(const char* a, const char* b) {

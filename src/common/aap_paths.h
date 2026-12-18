@@ -53,6 +53,7 @@
 #define CICAA_IN_REL      2   /* rotary: code 65536, value = signed steps */
 #define CICAA_IN_BYEBYE   7   /* Disconnect button: end the AA session properly */
 #define CICAA_IN_LOCATION 9   /* code = latitude, value = longitude, CIC units (2^32 = 360 deg) */
+#define CICAA_IN_NIGHT   10   /* code = 1 night / 0 day: backends with a night control (CCPA dongle) */
 #define AAP_GEOM_TXT  AAP_DIR "/geom.txt"           /* "sx sy sw sh dx dy dw dh": overrides the built-in geometry */
 #define AAP_VIDEO_TXT AAP_DIR "/video.txt"          /* "margin_w margin_h [dpi]" asked from the phone */
 #define AAP_MICVOICE_TXT AAP_DIR "/mic_voice.txt"   /* "N": fixed FACBMIC mic voice; "N auto": last auto-detected */
@@ -62,6 +63,8 @@
 #define AAP_CCPA_OFF  AAP_DIR "/ccpa.off"           /* exists = do not look for the dongle */
 #define AAP_CCPA_TXT  AAP_DIR "/ccpa.txt"           /* "width height [fps [dpi [mediaDelay]]]" asked from the dongle */
 #define AAP_CCPA_USBAUDIO_ON AAP_DIR "/ccpa_usbaudio.on" /* exists = dongle PCM over USB to the DSP ring;
-                                                       missing = phone audio over the car's Bluetooth */
+                                                       missing = phone audio over the car's Bluetooth.
+                                                       Set/cleared together with aaudio.on by USB Audio */
 #define AAP_GPS_TXT   AAP_DIR "/gps.txt"            /* "off": do not send the CIC position to the phone */
+#define AAP_NIGHTMODE_TXT AAP_DIR "/nightmode.txt" /* "day" (default) or "night": CarPlay dongle night mode */
 #endif

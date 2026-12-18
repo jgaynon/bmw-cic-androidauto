@@ -41,6 +41,7 @@ int cicaa_input_pop(int *kind, int *code, int *value);
  * speech-route request (1 = microphone connection, 2 = voice connection; the plugin
  * polls cicaa_speech_want()). The capture is held by the plugin via cicaa_mic_hold(). */
 unsigned cicaa_mic_read(unsigned char *dst, unsigned n);
+void cicaa_mic_flush(void);
 void cicaa_speech_want_set(int want);
 
 #endif

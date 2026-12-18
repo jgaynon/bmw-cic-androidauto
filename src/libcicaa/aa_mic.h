@@ -12,6 +12,7 @@ static void mic_hold(int on) { (void)on; }
 static void mic_poll(aa_t *a) { (void)a; }
 static void mic_session_end(void) {}
 unsigned cicaa_mic_read(unsigned char *dst, unsigned n) { (void)dst; (void)n; return 0; }
+void cicaa_mic_flush(void) {}
 static int microphone_dispatch(aa_t *a, int id, const unsigned char *b, size_t n)
 {
     unsigned long open; int present; pb_t r;
@@ -512,5 +513,11 @@ unsigned cicaa_mic_read(unsigned char *dst, unsigned n)
     for (i = 0; i < n && r + i < w; i++) dst[i] = g_mic_ring[(r + i) % MIC_RING];
     g_mic_r = r + i;
     return i;
+}
+/* Drop stale captured audio (e.g. while the car mic was held idle before the dongle
+ * asked for it): the next read starts at the newest sample. */
+void cicaa_mic_flush(void)
+{
+    g_mic_r = g_mic_w;
 }
 #endif /* CICAA_HOST_TEST */

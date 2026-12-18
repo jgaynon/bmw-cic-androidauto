@@ -36,9 +36,10 @@ enum {
 };
 /* Command values (node-CarPlay CommandMapping) */
 enum {
-    C_FRAME = 12, C_MIC = 7, C_WIFI5G = 25, C_AUDIO_TRANSFER_ON = 22, C_AUDIO_TRANSFER_OFF = 23,
+    C_FRAME = 12, C_CAR_MIC = 7, C_WIFI5G = 25, C_AUDIO_TRANSFER_ON = 22, C_AUDIO_TRANSFER_OFF = 23,
     C_LEFT = 100, C_RIGHT = 101, C_SELECT_DOWN = 104, C_SELECT_UP = 105, C_BACK = 106,
     C_UP = 113, C_DOWN = 114, C_HOME = 200, C_PLAYPAUSE = 203, C_NEXT = 204, C_PREV = 205,
+    C_SIRI = 5, C_NIGHT_ON = 16, C_NIGHT_OFF = 17,
     C_WIFI_ENABLE = 1000, C_WIFI_CONNECT = 1002
 };
 /* Plugged phone types */
@@ -51,6 +52,7 @@ typedef struct {
     unsigned w, h, fps, dpi;
     unsigned mediadelay;     /* BoxSettings mediaDelay (ms): video delay to sync with BT audio */
     int usbaudio;
+    int night;               /* 1 = dark UI (/tmp/night_mode, commands 16/17) */
     int phone;               /* plugged phone type, 0 = none */
     int vopen;
     int mic_send;            /* dongle asked for the car mic (Siri / phone call) */
@@ -164,6 +166,19 @@ static void ar_active(int ch, int on)
     g_ar->active[ch] = on ? 1 : 0;
 }
 
+/* nightmode.txt: "night" enables the CarPlay dark UI; anything else (or no file) = day. */
+static int cc_night_mode(void)
+{
+    char b[16]; int n; const char *p = b;
+    int fd = open(AAP_NIGHTMODE_TXT, O_RDONLY);
+    if (fd < 0) return 0;
+    n = (int)read(fd, b, sizeof b - 1); close(fd);
+    if (n <= 0) return 0;
+    b[n] = 0;
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') ++p;
+    return *p == 'n' || *p == 'N';
+}
+
 /* Optional settings: ccpa.txt "width height [fps [dpi [mediaDelay]]]".
  * mediaDelay is the BoxSettings video delay (ms) that syncs the video with the
  * phone's Bluetooth audio; CarPlay's UI does not need tight A/V sync, so a lower
@@ -175,6 +190,7 @@ static void cc_config(cc_t *c)
     unsigned w = 0, h = 0, f = 0, d = 0, m = 0;
     c->w = 800; c->h = 480; c->fps = 30; c->dpi = AAP_DPI; c->mediadelay = 300;
     c->usbaudio = access(AAP_CCPA_USBAUDIO_ON, F_OK) == 0;
+    c->night = cc_night_mode();
     if (fd < 0) return;
     n = read(fd, b, sizeof b - 1); close(fd);
     if (n <= 0) return;
@@ -212,7 +228,7 @@ static int cc_start(cc_t *c)
     put32(o + 24, 2);        /* phoneWorkMode */
     r |= cc_file_u32(c, "/tmp/screen_dpi", c->dpi);
     r |= cc_send(c, T_OPEN, o, sizeof o);
-    r |= cc_file_u32(c, "/tmp/night_mode", 0);
+    r |= cc_file_u32(c, "/tmp/night_mode", c->night ? 1 : 0);
     r |= cc_file_u32(c, "/tmp/hand_drive_mode", rhd ? 1 : 0);     /* RHD by default; driver.txt "left" overrides */
     r |= cc_file_u32(c, "/tmp/charge_mode", 1);
     r |= cc_file(c, "/etc/box_name", "BMW CIC", 7);
@@ -221,11 +237,11 @@ static int cc_start(cc_t *c)
     r |= cc_send(c, T_BOXSETTINGS, js, (unsigned)strlen(js));
     r |= cc_cmd(c, C_WIFI_ENABLE);
     r |= cc_cmd(c, C_WIFI5G);
-    r |= cc_cmd(c, C_MIC);                                /* "car mic": we send none */
+    r |= cc_cmd(c, C_CAR_MIC);                            /* 7 = car microphone (FACBMIC); 15 would be the dongle's own mic */
     r |= cc_cmd(c, c->usbaudio ? C_AUDIO_TRANSFER_OFF : C_AUDIO_TRANSFER_ON);
     r |= cc_file_u32(c, "/etc/android_work_mode", 1);     /* allow Android Auto too */
-    c->lg("CCPA open sent: %ux%u@%u dpi=%u audio=%s rc=%d", c->w, c->h, c->fps, c->dpi,
-          c->usbaudio ? "USB PCM ring" : "phone Bluetooth", r);
+    c->lg("CCPA open sent: %ux%u@%u dpi=%u audio=%s night=%d rc=%d", c->w, c->h, c->fps, c->dpi,
+          c->usbaudio ? "USB PCM ring" : "phone Bluetooth", c->night, r);
     c->opened_at = mono_ms();
     return r;
 }
@@ -235,6 +251,12 @@ static void cc_input(cc_t *c, int *bye)
     int kind, code, val;
     while (cicaa_input_pop(&kind, &code, &val)) {
         if (kind == CICAA_IN_BYEBYE) { cc_send(c, T_DISCONNECT_PHONE, 0, 0); *bye = 1; continue; }
+        if (kind == CICAA_IN_NIGHT) {
+            c->night = code ? 1 : 0;
+            cc_cmd(c, c->night ? C_NIGHT_ON : C_NIGHT_OFF);
+            c->lg("CCPA night mode %s", c->night ? "on" : "off");
+            continue;
+        }
         if (kind == CICAA_IN_REL) {
             int n = val < 0 ? -val : val, i;
             if (n > 8) n = 8;
@@ -251,6 +273,7 @@ static void cc_input(cc_t *c, int *bye)
         case 22: if (val) cc_cmd(c, C_RIGHT); break;
         case 4:  if (val) cc_cmd(c, C_BACK); break;
         case 3:  if (val) cc_cmd(c, C_HOME); break;
+        case 84: if (val) { cc_cmd(c, C_SIRI); c->lg("CCPA Siri button"); } break;   /* steering-wheel voice (PTT) */
         case 85: if (val) cc_cmd(c, C_PLAYPAUSE); break;
         case 87: if (val) cc_cmd(c, C_NEXT); break;
         case 88: if (val) cc_cmd(c, C_PREV); break;
@@ -315,9 +338,11 @@ static void cc_audio(cc_t *c, const unsigned char *p, unsigned n)
         int cmd = (signed char)p[12];
         c->lg("CCPA audio cmd=%d decode=%u type=%u", cmd, dt, at);
         /* Car microphone: the dongle asks for the car mic (Siri / phone call). The
-         * FACBMIC capture is held by the plugin (cicaa_mic_hold); here we gate the
-         * 0x31 speech route and the PCM send (cc_mic_send in the session loop). */
+         * FACBMIC capture is held by the plugin (cicaa_mic_hold); cicaa_mic_flush()
+         * drops audio captured while idle before the request, then we gate the
+         * 0x2E speech route and stream PCM (cc_mic_send in the session loop). */
         if (cmd == 4 || cmd == 8) {          /* PhonecallStart / SiriStart */
+            cicaa_mic_flush();
             c->mic_send = 1; cicaa_speech_want_set(1);
             c->lg("CCPA mic start (cmd=%d)", cmd);
         } else if (cmd == 5 || cmd == 9) {   /* PhonecallStop / SiriStop */

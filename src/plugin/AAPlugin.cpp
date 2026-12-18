@@ -124,8 +124,8 @@ typedef char delegate_must_be_two_words[sizeof(Handler) == 8 ? 1 : -1];
 enum {
     ACTION_BACK_MAIN = 3,          /* hmiAction -> page 10 */
     ACTION_CONNECT = 181, ACTION_LOGS = 204, ACTION_DISCONNECT = 187,
-    ACTION_AUDIO = 189, ACTION_AUTO = 191,
-    MODEL_STATUS = 186, MODEL_AUDIO_ON = 246, MODEL_LOGS_ON = 247,
+    ACTION_AUDIO = 189, ACTION_AUTO = 191, ACTION_NIGHT = 205,
+    MODEL_STATUS = 186, MODEL_AUDIO_ON = 246, MODEL_LOGS_ON = 247, MODEL_NIGHT = 248,
     BTN_DISCONNECT = 15,           /* AAPlugin.xml button id of Disconnect */
     MODEL_BTN_FIRST = 240,
     PAGE_MAIN = 10, PAGE_MAIN_FIRST = 11,
@@ -158,6 +158,25 @@ static long mono_ms() {
     return t.tv_sec * 1000L + t.tv_nsec / 1000000L;
 }
 static int file_exists(const char* p) { return access(p, 0) == 0; }
+
+/* CarPlay dongle night mode (nightmode.txt on the CIC: "night" = dark UI; absent/"day" = day).
+ * Written by the Night Mode button; read by ccpa_core at session open (and toggled live
+ * with the dongle's enable/disable night commands 16/17 via CICAA_IN_NIGHT). */
+static int night_mode_on() {
+    int f = open(AAP_NIGHTMODE_TXT, 0);
+    if (f < 0) return 0;
+    char b[16]; int n = read(f, b, sizeof b - 1); close(f);
+    if (n <= 0) return 0;
+    b[n] = 0;
+    const char* p = b;
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') ++p;
+    return *p == 'n' || *p == 'N';
+}
+static void night_write(int on) {
+    if (!on) { unlink(AAP_NIGHTMODE_TXT); return; }
+    int f = open(AAP_NIGHTMODE_TXT, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (f >= 0) { write(f, "night\n", 6); close(f); }
+}
 
 /* ---------------- logging: only while logs.on exists ---------------- */
 static volatile int g_logs = 0;
@@ -1619,13 +1638,17 @@ static bool status_prefix(const char* text, const char* prefix) {
 }
 static const char* startup_step(const char* aa, bool picture, bool music, bool display) {
     if (str_eq(aa, "AA: resetting the phone's USB")) return "Reconnecting phone";
-    if (picture) return "AA connected 100%";
-    if (display) return "Opening AA 90%";
+    if (picture) return "Connected 100%";
+    if (display) return "Opening 90%";
     if (music) return "Preparing music 70%";
-    if (str_eq(aa, "AA: session active") || status_prefix(aa, "AA: video ")) return "Preparing video 50%";
-    if (str_eq(aa, "starting...")) return "Starting AA 10%";
-    if (str_eq(aa, "Waiting for phone on USB...") || status_prefix(aa, "AA: connect the phone ("))
-        return "Waiting for phone 20%";
+    if (str_eq(aa, "AA: session active") || status_prefix(aa, "AA: video ") ||
+        str_eq(aa, "CarPlay: phone connected") || str_eq(aa, "Android Auto (dongle): phone connected") ||
+        str_eq(aa, "Dongle: phone connected") || str_eq(aa, "CarPlay running") ||
+        str_eq(aa, "Android Auto (dongle) running")) return "Preparing video 50%";
+    if (str_eq(aa, "starting...")) return "Starting 10%";
+    if (str_eq(aa, "Waiting for phone on USB...") || status_prefix(aa, "AA: connect the phone (") ||
+        str_eq(aa, "Waiting for phone or CarPlay dongle on USB...") ||
+        str_eq(aa, "CarPlay dongle: waiting for phone")) return "Waiting for phone 20%";
     return "Connecting phone 30%";
 }
 static void aa_poll_body();
@@ -1652,7 +1675,7 @@ static void aa_poll_body() {
         if (!picture && g_l1_shown && aal1_flips() != initial_flips) picture = true;
         snap(g_aa_status(), st, sizeof st);
         if (!picture && (!patch_ok || (live_req && !g_live_disp && !auto_busy_control())))
-            show_step(app, "Unable to show AA");
+            show_step(app, "Unable to show");
         else show_step(app, startup_step(st, picture, live_req && dsess_want(), g_live_disp || (g_dra_mode && media_confirmed())));
         int proj = g_aa_proj ? g_aa_proj() : 1;
         if (g_cam_resume && !live_req && !g_live_disp && !g_l1_shown) {
@@ -1678,9 +1701,9 @@ static void aa_poll_body() {
         alog_val("session broke -> reconnect by itself, attempts left", g_recover_n);
     } else g_recover_n = 0;
     snap(g_aa_status(), st, sizeof st);
-    show_step(app, g_user_off ? "AA disconnected" : g_recover_n ? "Reconnecting phone" :
+    show_step(app, g_user_off ? "Disconnected" : g_recover_n ? "Reconnecting phone" :
                    str_eq(st, "No phone") ? "Check the phone cable" :
-                   str_eq(st, "Session ended") ? "AA disconnected" : "Unable to start AA");
+                   str_eq(st, "Session ended") ? "Disconnected" : "Unable to start");
     g_aa_polling = 0;
     status_line(app);                  /* Disconnect hidden again */
 }
@@ -1706,12 +1729,12 @@ static bool onConnect(void* obj, const bmw::Parcel&) {
         show_step(app, "Closing previous video, wait a few seconds");
         return true;
     }
-    if (!poll_join()) { show_step(app, "Unable to start AA"); return true; }
-    show_step(app, "Starting AA 10%");
+    if (!poll_join()) { show_step(app, "Unable to start"); return true; }
+    show_step(app, "Starting 10%");
     if (!g_aa_start) {
-        if (!file_exists(AAP_LIB)) { show_step(app, "Unable to start AA"); return true; }
+        if (!file_exists(AAP_LIB)) { show_step(app, "Unable to start"); return true; }
         void* h = dlopen(AAP_LIB, 2 /* RTLD_NOW */);
-        if (!h) { show_step(app, "Unable to start AA"); return true; }
+        if (!h) { show_step(app, "Unable to start"); return true; }
         g_aa_start = (fn_int)dlsym(h, "cicaa_start");
         g_aa_busy = (fn_int)dlsym(h, "cicaa_busy");
         g_aa_status = (fn_str)dlsym(h, "cicaa_status");
@@ -1726,13 +1749,13 @@ static bool onConnect(void* obj, const bmw::Parcel&) {
         g_aa_mic_conn = (fn_vint)dlsym(h, "cicaa_mic_connection");
         if (g_aa_mic_conn) g_aa_mic_conn(0);
         g_aa_lost = (fn_int)dlsym(h, "cicaa_lost");
-        if (!(g_aa_start && g_aa_busy && g_aa_status && g_aa_result)) { g_aa_start = 0; show_step(app, "Unable to start AA"); return true; }
+        if (!(g_aa_start && g_aa_busy && g_aa_status && g_aa_result)) { g_aa_start = 0; show_step(app, "Unable to start"); return true; }
     }
     if (g_logs) mkdir(AAP_LOGDIR, 0755);
     int rc = g_aa_start();
-    if (rc != 0) { show_step(app, "Unable to start AA"); return true; }
+    if (rc != 0) { show_step(app, "Unable to start"); return true; }
     g_aa_polling = 1; g_poll_quit = 0;
-    if (pthread_create(&g_poll_tid, 0, aa_poll_thread, 0) != 0) { g_aa_polling = 0; show_step(app, "Unable to start AA"); return true; }
+    if (pthread_create(&g_poll_tid, 0, aa_poll_thread, 0) != 0) { g_aa_polling = 0; show_step(app, "Unable to start"); return true; }
     g_poll_joinable = 1;
     status_line(app);                  /* Disconnect shown */
     return true;
@@ -1744,6 +1767,7 @@ static void status_line(bmw::PluginApp* app) {
     ui(app, MODEL_BTN_FIRST + 1, "Disconnect");
     ui(app, MODEL_BTN_FIRST + 3, "USB Audio");
     ui(app, MODEL_BTN_FIRST + 4, "Logging");
+    ui(app, MODEL_NIGHT, night_mode_on() ? "Night mode: On" : "Night mode: Off");
     char label[96]; unsigned n = put_str(label, 0, tr("Autoconnect"));
     n = put_str(label, n, file_exists(AAP_AUTO_ON) ? ": ON" : ": OFF"); label[n] = 0;
     ui(app, MODEL_BTN_FIRST + 5, label);
@@ -1777,10 +1801,26 @@ static bool onDisconnectButton(void* obj, const bmw::Parcel& p) { g_user_off = 1
  * The media channel is only announced at service discovery, so a running session is ended
  * (like Disconnect); the next Connect uses the new mode. */
 static bool onSwitchAudio(void* obj, const bmw::Parcel& p) {
-    if (file_exists(AAP_AAUDIO_ON)) unlink(AAP_AAUDIO_ON);
-    else { int f = open(AAP_AAUDIO_ON, O_WRONLY | O_CREAT | O_TRUNC, 0644); if (f >= 0) close(f); }
+    int on = !file_exists(AAP_AAUDIO_ON);
+    if (on) {
+        int f = open(AAP_AAUDIO_ON, O_WRONLY | O_CREAT | O_TRUNC, 0644); if (f >= 0) close(f);
+        f = open(AAP_CCPA_USBAUDIO_ON, O_WRONLY | O_CREAT | O_TRUNC, 0644); if (f >= 0) close(f);
+    } else {
+        unlink(AAP_AAUDIO_ON);
+        unlink(AAP_CCPA_USBAUDIO_ON);
+    }
     status_line(static_cast<bmw::PluginApp*>(obj));
     return onDisconnect(obj, p);
+}
+/* Night mode: toggles the CarPlay dongle's dark UI (nightmode.txt + live command 16/17). */
+static bool onNight(void* obj, const bmw::Parcel&) {
+    bmw::PluginApp* app = static_cast<bmw::PluginApp*>(obj);
+    int on = !night_mode_on();
+    night_write(on);
+    status_line(app);
+    if (g_aa_input && g_aa_busy && g_aa_busy()) g_aa_input(CICAA_IN_NIGHT, on, 0);
+    alog_val("night mode -> dongle", on);
+    return true;
 }
 /* Autoconnect on/off (autoconnect.on, default off). */
 static bool onAuto(void* obj, const bmw::Parcel&) {
@@ -2328,6 +2368,7 @@ extern "C" void* aap_create(bmw::IDispatcher& dispatcher, const char* name,
     add(app, ACTION_AUDIO, &onSwitchAudio);
     add(app, ACTION_LOGS, &onLogs);
     add(app, ACTION_AUTO, &onAuto);
+    add(app, ACTION_NIGHT, &onNight);
     KeyHandler keys = {app, &onKeys}, focus = {app, &onFocus}, page = {app, &onPageFocus};
     map_handlers_init(app, keys, focus, page);
     tui_hook_install();                                  /* E90 C13 only */

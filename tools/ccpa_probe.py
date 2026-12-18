@@ -133,6 +133,9 @@ def main():
     ap.add_argument('--mic', action='store_true',
                     help='answer dongle car-microphone requests (Audio cmd 4/8 -> 5/9) with silent '
                          '16 kHz mono S16LE SendAudio packets, like ccpa_core cc_mic_send')
+    ap.add_argument('--android-work-mode', type=int, default=1, choices=(0, 1),
+                    help='value sent to /etc/android_work_mode (persistent on the dongle; 1 = Android Auto via dongle, '
+                         '0 may restore the composite USB mode)')
     a = ap.parse_args()
 
     last_err = ''
@@ -227,7 +230,7 @@ def main():
                                    'androidAutoSizeW': a.width, 'androidAutoSizeH': a.height}).encode()))
         for c in (1000, 25, 7, 23 if a.usb_audio else 22):
             tx(cmd(c))
-        tx(send_file('/etc/android_work_mode', u32(1)))
+        tx(send_file('/etc/android_work_mode', u32(a.android_work_mode)))
         with open(a.out, 'wb') as out:
             while time.time() - t0 < a.seconds:
                 now = time.time()

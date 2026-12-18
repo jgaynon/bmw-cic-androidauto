@@ -135,52 +135,64 @@ def main():
                          '16 kHz mono S16LE SendAudio packets, like ccpa_core cc_mic_send')
     a = ap.parse_args()
 
-    dev = None
-    for vid, pid in IDS:
-        dev = usb.core.find(idVendor=vid, idProduct=pid)
-        if dev:
-            break
-    if not dev:
-        sys.exit('No CCPA dongle (1314:1520/1521) found. Wrong model, or no WinUSB driver?')
-    try:
-        prod = usb.util.get_string(dev, dev.iProduct)
-    except Exception:
-        prod = ''
-    print(f'found {dev.idVendor:04x}:{dev.idProduct:04x} {prod!r}')
-    try:
-        try:
-            cfg = dev.get_active_configuration()
-        except usb.core.USBError:
-            dev.set_configuration(1)
-            cfg = dev.get_active_configuration()
-        intf = None
-        for inum in sorted({i.bInterfaceNumber for i in cfg}):   # vendor-specific interface (not the dongle's mass storage)
-            cand = cfg[(inum, 0)]
-            if cand.bInterfaceClass == 0xFF:
-                intf = cand
+    last_err = ''
+    def try_open():
+        nonlocal last_err
+        dev = None
+        for vid, pid in IDS:
+            dev = usb.core.find(idVendor=vid, idProduct=pid)
+            if dev:
                 break
-        if intf is None:
-            intf = cfg[(0, 0)]
-    except usb.core.USBError as e:
-        sys.exit(f'Cannot open the dongle: {e}. On Windows install the WinUSB driver with Zadig '
-                 f'for "Auto Box Interface" (1314:1520/1521 interface 0).')
-    ep_in = usb.util.find_descriptor(intf, custom_match=lambda e: usb.util.endpoint_direction(e.bEndpointAddress) == usb.util.ENDPOINT_IN)
-    ep_out = usb.util.find_descriptor(intf, custom_match=lambda e: usb.util.endpoint_direction(e.bEndpointAddress) == usb.util.ENDPOINT_OUT)
+        if dev is None:
+            return None
+        try:
+            try:
+                prod = usb.util.get_string(dev, dev.iProduct)
+            except Exception:
+                prod = ''
+            try:
+                cfg = dev.get_active_configuration()
+            except usb.core.USBError:
+                dev.set_configuration(1)
+                cfg = dev.get_active_configuration()
+            intf = None
+            for inum in sorted({i.bInterfaceNumber for i in cfg}):   # vendor-specific interface (not the dongle's mass storage)
+                cand = cfg[(inum, 0)]
+                if cand.bInterfaceClass == 0xFF:
+                    intf = cand
+                    break
+            if intf is None:
+                intf = cfg[(0, 0)]
+            ep_in = usb.util.find_descriptor(intf, custom_match=lambda e: usb.util.endpoint_direction(e.bEndpointAddress) == usb.util.ENDPOINT_IN)
+            ep_out = usb.util.find_descriptor(intf, custom_match=lambda e: usb.util.endpoint_direction(e.bEndpointAddress) == usb.util.ENDPOINT_OUT)
+            if ep_in is None or ep_out is None:
+                raise usb.core.USBError('no bulk endpoints')
+            usb.util.claim_interface(dev, intf.bInterfaceNumber)
+            print(f'found {dev.idVendor:04x}:{dev.idProduct:04x} {prod!r} iface={intf.bInterfaceNumber}')
+            return dev, intf, ep_in, ep_out
+        except Exception as e:
+            last_err = str(e)
+            try:
+                usb.util.dispose_resources(dev)
+            except Exception:
+                pass
+            return None
+
+    # The dongle can re-enumerate while it boots: wait for a present window.
+    deadline = time.time() + 25
+    opened = None
+    while time.time() < deadline and opened is None:
+        opened = try_open()
+        if opened is None:
+            time.sleep(0.15)
+    if opened is None:
+        sys.exit(f'No/openable CCPA dongle (1314:1520/1521) found. Wrong model, or no WinUSB/libusbK driver? '
+                 f'On Windows install the driver with Zadig for "Auto Box" / interface 0. {last_err}')
+    dev, intf, ep_in, ep_out = opened
 
     def tx(b):
         ep_out.write(b, timeout=2000)
 
-    tx(send_file('/tmp/screen_dpi', u32(a.dpi)))
-    tx(frame(0x01, struct.pack('<7I', a.width, a.height, a.fps, 5, 49152, 2, 2)))
-    tx(send_file('/tmp/night_mode', u32(1 if a.night else 0)))
-    tx(send_file('/tmp/hand_drive_mode', u32(0 if a.lhd else 1)))
-    tx(send_file('/tmp/charge_mode', u32(1)))
-    tx(send_file('/etc/box_name', b'BMW CIC'))
-    tx(frame(0x19, json.dumps({'mediaDelay': a.delay, 'syncTime': int(time.time()),
-                               'androidAutoSizeW': a.width, 'androidAutoSizeH': a.height}).encode()))
-    for c in (1000, 25, 7, 23 if a.usb_audio else 22):
-        tx(cmd(c))
-    tx(send_file('/etc/android_work_mode', u32(1)))
     t0 = time.time()
     last_hb = t0
     wifi_sent = False
@@ -191,6 +203,7 @@ def main():
     next_mic = 0.0
     audio_seen = set()
     audio_counts = {}
+    last_frame_req = 0.0
     def send_mic():
         # AudioData: decodeType 5 (16 kHz mono) | volume 0.0f | audioType 3 (mic) | PCM
         tx(frame(0x07, struct.pack('<IfI', 5, 0.0, 3) + mic_pcm))
@@ -204,6 +217,17 @@ def main():
     else:
         keys = None
     try:
+        tx(send_file('/tmp/screen_dpi', u32(a.dpi)))
+        tx(frame(0x01, struct.pack('<7I', a.width, a.height, a.fps, 5, 49152, 2, 2)))
+        tx(send_file('/tmp/night_mode', u32(1 if a.night else 0)))
+        tx(send_file('/tmp/hand_drive_mode', u32(0 if a.lhd else 1)))
+        tx(send_file('/tmp/charge_mode', u32(1)))
+        tx(send_file('/etc/box_name', b'BMW CIC'))
+        tx(frame(0x19, json.dumps({'mediaDelay': a.delay, 'syncTime': int(time.time()),
+                                   'androidAutoSizeW': a.width, 'androidAutoSizeH': a.height}).encode()))
+        for c in (1000, 25, 7, 23 if a.usb_audio else 22):
+            tx(cmd(c))
+        tx(send_file('/etc/android_work_mode', u32(1)))
         with open(a.out, 'wb') as out:
             while time.time() - t0 < a.seconds:
                 now = time.time()
@@ -234,6 +258,9 @@ def main():
                     if now >= next_mic:
                         send_mic()
                         next_mic = max(now, next_mic) + 0.03125
+                if frames and now - last_frame_req >= 5:      # CarPlay: keyframe request every 5 s
+                    tx(cmd(12))
+                    last_frame_req = now
                 try:
                     buf += bytes(ep_in.read(65536, timeout=10 if mic_on else 100))
                 except usb.core.USBTimeoutError:
@@ -253,6 +280,8 @@ def main():
                         w, h, flags = struct.unpack('<III', p[:12])
                         out.write(p[20:])
                         frames += 1
+                        if frames == 1:
+                            last_frame_req = now
                         if frames == 1 or frames % 100 == 0:
                             print(f'[{now - t0:6.1f}] Video {w}x{h} flags={flags:#x} frames={frames}')
                         if frames % 150 == 0:
@@ -281,9 +310,19 @@ def main():
                     else:
                         vals = [struct.unpack_from('<I', p, i)[0] for i in range(0, min(len(p), 32) - 3, 4)]
                         print(f'[{now - t0:6.1f}] {name} len={ln} {vals}')
+    except usb.core.USBError as e:
+        print(f'USB error after {time.time() - t0:.1f}s: {e}')
     finally:
         if keys is not None:
             keys.close()
+        try:
+            usb.util.release_interface(dev, intf.bInterfaceNumber)
+        except Exception:
+            pass
+        try:
+            usb.util.dispose_resources(dev)
+        except Exception:
+            pass
     if audio_counts:
         print('audio PCM frames by (decodeType, audioType): ' +
               ', '.join(f'{dt}/{at}: {n}' for (dt, at), n in sorted(audio_counts.items())))

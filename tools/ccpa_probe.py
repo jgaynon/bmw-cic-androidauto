@@ -4,8 +4,9 @@
 Sends the same start sequence as libcicaa (src/libcicaa/ccpa_core.c), logs every
 message and saves the H.264 stream to a file you can play with ffplay.
 
-    pip install pyusb            (Windows: also install the WinUSB driver for
-                                  1314:1520 with Zadig)
+    pip install pyusb            (Windows: also install the WinUSB driver for the
+                                   dongle's "Auto Box Interface", 1314:1520/1521
+                                   interface 0, with Zadig)
     python tools/ccpa_probe.py --seconds 60 --out ccpa.h264
     ffplay -f h264 ccpa.h264
 """
@@ -141,9 +142,28 @@ def main():
             break
     if not dev:
         sys.exit('No CCPA dongle (1314:1520/1521) found. Wrong model, or no WinUSB driver?')
-    print(f'found {dev.idVendor:04x}:{dev.idProduct:04x} {usb.util.get_string(dev, dev.iProduct)!r}')
-    dev.set_configuration(1)
-    intf = dev.get_active_configuration()[(0, 0)]
+    try:
+        prod = usb.util.get_string(dev, dev.iProduct)
+    except Exception:
+        prod = ''
+    print(f'found {dev.idVendor:04x}:{dev.idProduct:04x} {prod!r}')
+    try:
+        try:
+            cfg = dev.get_active_configuration()
+        except usb.core.USBError:
+            dev.set_configuration(1)
+            cfg = dev.get_active_configuration()
+        intf = None
+        for inum in sorted({i.bInterfaceNumber for i in cfg}):   # vendor-specific interface (not the dongle's mass storage)
+            cand = cfg[(inum, 0)]
+            if cand.bInterfaceClass == 0xFF:
+                intf = cand
+                break
+        if intf is None:
+            intf = cfg[(0, 0)]
+    except usb.core.USBError as e:
+        sys.exit(f'Cannot open the dongle: {e}. On Windows install the WinUSB driver with Zadig '
+                 f'for "Auto Box Interface" (1314:1520/1521 interface 0).')
     ep_in = usb.util.find_descriptor(intf, custom_match=lambda e: usb.util.endpoint_direction(e.bEndpointAddress) == usb.util.ENDPOINT_IN)
     ep_out = usb.util.find_descriptor(intf, custom_match=lambda e: usb.util.endpoint_direction(e.bEndpointAddress) == usb.util.ENDPOINT_OUT)
 

@@ -123,9 +123,15 @@ def main():
                          'H=home, P=play/pause, N=next, B=previous)')
     ap.add_argument('--script', default='',
                     help='comma-separated commands sent after video starts, e.g. "right,right,press,down,back" '
-                         '(names from ' + ', '.join(sorted(INPUT_CMDS)) + ', press, or numbers)')
+                         '(names from ' + ', '.join(sorted(INPUT_CMDS)) + ', press, or raw Command numbers '
+                         'such as 5=Siri, 16/17=night mode on/off)')
     ap.add_argument('--script-delay', type=float, default=1.5, help='seconds between script commands')
     ap.add_argument('--lhd', action='store_true', help='send hand_drive_mode=0 (left-hand drive); default is RHD=1')
+    ap.add_argument('--night', action='store_true', help='start with night mode on (/tmp/night_mode = 1)')
+    ap.add_argument('--delay', type=int, default=300, help='BoxSettings mediaDelay in ms (default 300)')
+    ap.add_argument('--mic', action='store_true',
+                    help='answer dongle car-microphone requests (Audio cmd 4/8 -> 5/9) with silent '
+                         '16 kHz mono S16LE SendAudio packets, like ccpa_core cc_mic_send')
     a = ap.parse_args()
 
     dev = None
@@ -146,11 +152,11 @@ def main():
 
     tx(send_file('/tmp/screen_dpi', u32(a.dpi)))
     tx(frame(0x01, struct.pack('<7I', a.width, a.height, a.fps, 5, 49152, 2, 2)))
-    tx(send_file('/tmp/night_mode', u32(0)))
+    tx(send_file('/tmp/night_mode', u32(1 if a.night else 0)))
     tx(send_file('/tmp/hand_drive_mode', u32(0 if a.lhd else 1)))
     tx(send_file('/tmp/charge_mode', u32(1)))
     tx(send_file('/etc/box_name', b'BMW CIC'))
-    tx(frame(0x19, json.dumps({'mediaDelay': 300, 'syncTime': int(time.time()),
+    tx(frame(0x19, json.dumps({'mediaDelay': a.delay, 'syncTime': int(time.time()),
                                'androidAutoSizeW': a.width, 'androidAutoSizeH': a.height}).encode()))
     for c in (1000, 25, 7, 23 if a.usb_audio else 22):
         tx(cmd(c))
@@ -160,6 +166,14 @@ def main():
     wifi_sent = False
     frames = 0
     buf = b''
+    mic_on = False
+    mic_pcm = b'\0' * 1000          # 500 samples = 31.25 ms at 16 kHz mono S16LE
+    next_mic = 0.0
+    audio_seen = set()
+    audio_counts = {}
+    def send_mic():
+        # AudioData: decodeType 5 (16 kHz mono) | volume 0.0f | audioType 3 (mic) | PCM
+        tx(frame(0x07, struct.pack('<IfI', 5, 0.0, 3) + mic_pcm))
     script = parse_script(a.script)
     script_i = 0
     script_at = None
@@ -196,8 +210,12 @@ def main():
                         tx(cmd(v))
                         names = {val: name for name, val in INPUT_CMDS.items()}
                         print(f'[{now - t0:6.1f}] script -> Command {v} ({names.get(v, "?")})')
+                if mic_on:
+                    if now >= next_mic:
+                        send_mic()
+                        next_mic = max(now, next_mic) + 0.03125
                 try:
-                    buf += bytes(ep_in.read(65536, timeout=100))
+                    buf += bytes(ep_in.read(65536, timeout=10 if mic_on else 100))
                 except usb.core.USBTimeoutError:
                     continue
                 while len(buf) >= 16:
@@ -221,9 +239,23 @@ def main():
                             tx(cmd(12))
                     elif typ == 0x07:
                         dt, vol, at = struct.unpack('<IfI', p[:12])
-                        extra = f'cmd={p[12]}' if len(p) == 13 else f'pcm={len(p) - 12}B'
-                        if len(p) <= 16:
-                            print(f'[{now - t0:6.1f}] Audio decode={dt} type={at} {extra}')
+                        if len(p) == 13:
+                            cmd = struct.unpack('<b', p[12:13])[0]
+                            print(f'[{now - t0:6.1f}] Audio decode={dt} type={at} cmd={cmd}')
+                            if a.mic:
+                                if cmd in (4, 8):
+                                    mic_on = True; next_mic = 0.0
+                                    print(f'[{now - t0:6.1f}] mic requested (cmd={cmd}) -> SendAudio silent 16k mono')
+                                elif cmd in (5, 9):
+                                    mic_on = False
+                        elif len(p) <= 16:
+                            print(f'[{now - t0:6.1f}] Audio decode={dt} type={at} len={len(p)}')
+                        else:
+                            key = (dt, at)
+                            audio_counts[key] = audio_counts.get(key, 0) + 1
+                            if key not in audio_seen:
+                                audio_seen.add(key)
+                                print(f'[{now - t0:6.1f}] Audio PCM decode={dt} type={at} first={len(p) - 12}B')
                     elif typ in (0x0d, 0x0e, 0x19, 0xcc, 0x0a, 0x12):
                         print(f'[{now - t0:6.1f}] {name}: {p.decode("ascii", "replace")}')
                     else:
@@ -232,6 +264,9 @@ def main():
     finally:
         if keys is not None:
             keys.close()
+    if audio_counts:
+        print('audio PCM frames by (decodeType, audioType): ' +
+              ', '.join(f'{dt}/{at}: {n}' for (dt, at), n in sorted(audio_counts.items())))
     print(f'done: {frames} video frames -> {a.out}')
 
 

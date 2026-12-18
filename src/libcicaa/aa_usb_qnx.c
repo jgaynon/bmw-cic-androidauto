@@ -384,6 +384,11 @@ int aa_usb_open2(aa_log_fn lg, aa_status_fn st, int wait_s, int want_ccpa, aa_tr
             }
             return -3;
         }
+        if (want_ccpa == 2) {   /* dongle only: no AOA phone fallback */
+            if (s % 10 == 0) { char m[64]; snprintf(m, sizeof m, "CarPlay dongle: connect (%d s)", wait_s - s); st(m); }
+            sleep(1);
+            continue;
+        }
         if (find_inst(1, &in)) {
             if (!switched) {
                 /* Already in accessory mode before we switched it: left over from the previous
@@ -418,7 +423,7 @@ int aa_usb_open2(aa_log_fn lg, aa_status_fn st, int wait_s, int want_ccpa, aa_tr
         }
         sleep(1);
     }
-    lg("USB no accessory after %d s", wait_s);
+    lg("USB no %s after %d s", want_ccpa == 2 ? "CarPlay dongle" : "accessory", wait_s);
     return -2;
 }
 

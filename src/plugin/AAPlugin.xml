@@ -11,6 +11,10 @@
       <raAction id="204" />
       <raAction id="191" />
       <raAction id="205" />
+      <raAction id="212" />
+      <raAction id="213" />
+      <raAction id="214" />
+      <raAction id="215" />
     </actions>
     <models>
       <raBoolModel id="246" value="FALSE" />
@@ -22,6 +26,10 @@
       <raDataModel id="244" />
       <raDataModel id="245" />
       <raDataModel id="248" />
+      <raDataModel id="249" />
+      <raDataModel id="250" />
+      <raDataModel id="251" />
+      <raDataModel id="252" />
       <raDataRequestModel id="230" modelType="vehicle.location" />
       <raDataRequestModel id="231" modelType="mmi.language" />
     </models>
@@ -34,6 +42,10 @@
           <radiobutton id="14" action="204" text="Logging" model="247" textModel="244" />
           <button id="17" action="191" text="Autoconnect" model="245" />
           <button id="18" action="205" text="Night Mode" model="248" />
+          <button id="19" action="212" text="Driver Side" model="249" />
+          <button id="20" action="213" text="Mode" model="250" />
+          <button id="21" action="214" text="Resolution" model="251" />
+          <button id="22" action="215" text="Delay" model="252" />
           <label id="13" text="" model="186" />
         </components>
       </hmiState>

@@ -61,6 +61,7 @@
 #define AAP_DRIVER_TXT AAP_DIR "/driver.txt"        /* "left" or "right": driver seat (default right: RHD) */
 /* Carlinkit CPC200-CCPA CarPlay/AA dongle (ccpa_core.c) */
 #define AAP_CCPA_OFF  AAP_DIR "/ccpa.off"           /* exists = do not look for the dongle */
+#define AAP_CCPA_ONLY AAP_DIR "/ccpa.only"          /* exists = only the CarPlay dongle, no AOA phone fallback */
 #define AAP_CCPA_TXT  AAP_DIR "/ccpa.txt"           /* "width height [fps [dpi [mediaDelay]]]" asked from the dongle */
 #define AAP_CCPA_USBAUDIO_ON AAP_DIR "/ccpa_usbaudio.on" /* exists = dongle PCM over USB to the DSP ring;
                                                        missing = phone audio over the car's Bluetooth.

@@ -124,6 +124,17 @@ static const AapText kAapTexts[] = {
  {{"AA: phone detected, switching to AOA", "AA: móvil detectado, cambiando a AOA", "AA: Telefon erkannt, wechsle zu AOA", "AA : téléphone détecté, passage en AOA", "AA: telefono rilevato, passaggio ad AOA", "AA: telefoon gevonden, overschakelen naar AOA", "AA: telemóvel detetado, a mudar para AOA"}},
  {{"Night mode: On", "Modo noche: Sí", "Nachtmodus: Ein", "Mode nuit : Oui", "Modalità notte: Sì", "Nachtmodus: Aan", "Modo noturno: Sim"}},
  {{"Night mode: Off", "Modo noche: No", "Nachtmodus: Aus", "Mode nuit : Non", "Modalità notte: No", "Nachtmodus: Uit", "Modo noturno: Não"}},
+ {{"Driver side: Right", "Conductor: Derecha", "Fahrerseite: Rechts", "Côté conducteur : Droite", "Lato guida: Destra", "Bestuurderszijde: Rechts", "Lado do condutor: Direita"}},
+ {{"Driver side: Left", "Conductor: Izquierda", "Fahrerseite: Links", "Côté conducteur : Gauche", "Lato guida: Sinistra", "Bestuurderszijde: Links", "Lado do condutor: Esquerda"}},
+ {{"Mode: Auto", "Modo: Auto", "Modus: Auto", "Mode : Auto", "Modalità: Auto", "Modus: Auto", "Modo: Auto"}},
+ {{"Mode: CarPlay", "Modo: CarPlay", "Modus: CarPlay", "Mode : CarPlay", "Modalità: CarPlay", "Modus: CarPlay", "Modo: CarPlay"}},
+ {{"Mode: Android Auto", "Modo: Android Auto", "Modus: Android Auto", "Mode : Android Auto", "Modalità: Android Auto", "Modus: Android Auto", "Modo: Android Auto"}},
+ {{"Resolution: 1280x480", "Resolución: 1280x480", "Auflösung: 1280x480", "Résolution : 1280x480", "Risoluzione: 1280x480", "Resolutie: 1280x480", "Resolução: 1280x480"}},
+ {{"Resolution: 800x480", "Resolución: 800x480", "Auflösung: 800x480", "Résolution : 800x480", "Risoluzione: 800x480", "Resolutie: 800x480", "Resolução: 800x480"}},
+ {{"Delay: 150 ms", "Retardo: 150 ms", "Verzögerung: 150 ms", "Délai : 150 ms", "Ritardo: 150 ms", "Vertraging: 150 ms", "Atraso: 150 ms"}},
+ {{"Delay: 300 ms", "Retardo: 300 ms", "Verzögerung: 300 ms", "Délai : 300 ms", "Ritardo: 300 ms", "Vertraging: 300 ms", "Atraso: 300 ms"}},
+ {{"Delay: custom", "Retardo: personalizado", "Verzögerung: Benutzerdef.", "Délai : personnalisé", "Ritardo: personalizzato", "Vertraging: aangepast", "Atraso: personalizado"}},
+ {{"CarPlay dongle not found", "No se encontró el dongle CarPlay", "CarPlay-Dongle nicht gefunden", "Dongle CarPlay introuvable", "Dongle CarPlay non trovato", "CarPlay-dongle niet gevonden", "Dongle CarPlay não encontrado"}},
 };
 
 static int aap_streq(const char* a, const char* b) {

@@ -721,6 +721,7 @@ static void input_events(aa_t *a)
                 a->lg("V61 GPS -> phone #%u lat_e7=%d lon_e7=%d", gps_sent, lat_e7, lon_e7);
             continue;
         }
+        if (kind == CICAA_IN_NIGHT) continue;   /* CarPlay dongle only; ignored for AA */
         ev.n = outer.n = item.n = 0; /* pb_* appends only the encoded bytes */
         ts = mono_us();
         pb_var(&ev, (1UL << 3)); pb_var(&ev, (unsigned long)(ts & 0xffffffffUL));   /* 32-bit us, wraps after 71 min */

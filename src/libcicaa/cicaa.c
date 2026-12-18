@@ -129,6 +129,9 @@ static void *worker(void *arg)
     size_t cn = 0, kn = 0;
     char sum[160];
     int stage, rc, ccpa;
+    /* backend selection: Auto (dongle first, then AOA phone), dongle only (ccpa.only),
+       or Android Auto only (ccpa.off). */
+    ccpa = access(AAP_CCPA_OFF, F_OK) != 0 ? (access(AAP_CCPA_ONLY, F_OK) == 0 ? 2 : 1) : 0;
     (void)arg;
     g_t0 = now_s();
     g_logon = access(AAP_LOGS_ON, F_OK) == 0;
@@ -139,7 +142,6 @@ static void *worker(void *arg)
     key = slurp(AAP_DIR "/hu.key", &kn);
     /* The CarPlay dongle (CPC200-CCPA) does the MFi authentication itself: no
        AA head-unit certificate is needed for it, only for a direct AA phone. */
-    ccpa = access(AAP_CCPA_OFF, F_OK) != 0;
     if ((!crt || !key) && !ccpa) {
         free(crt); free(key);
         snprintf(g_result, sizeof g_result, "hu.crt/hu.key missing (put AAHU.CRT/AAHU.KEY on the USB stick and reinstall)");
@@ -148,7 +150,8 @@ static void *worker(void *arg)
         return 0;
     }
     pki.crt = crt; pki.crt_len = cn; pki.key = key; pki.key_len = kn; pki.origin = "hu.crt/hu.key";
-    st(ccpa ? "Waiting for phone or CarPlay dongle on USB..." : "Waiting for phone on USB...");
+    st(ccpa == 2 ? "Waiting for CarPlay dongle on USB..." :
+       ccpa ? "Waiting for phone or CarPlay dongle on USB..." : "Waiting for phone on USB...");
     /* 30 s instead of 120 s: a Connect without phone used to stay armed for two minutes
        and then connected by surprise when the phone was plugged in later. */
     {
@@ -167,9 +170,10 @@ static void *worker(void *arg)
                 break;
             }
             if (rc != 0) {
-                snprintf(g_result, sizeof g_result, ccpa ? "no Android Auto phone or CarPlay dongle detected"
-                                                         : "no Android Auto phone detected");
-                st("No phone");
+                snprintf(g_result, sizeof g_result, ccpa == 2 ? "no CarPlay dongle detected" :
+                                                         ccpa ? "no Android Auto phone or CarPlay dongle detected"
+                                                              : "no Android Auto phone detected");
+                st(ccpa == 2 ? "CarPlay dongle not found" : "No phone");
                 aa_usb_close();
                 break;
             }

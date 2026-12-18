@@ -125,7 +125,9 @@ enum {
     ACTION_BACK_MAIN = 3,          /* hmiAction -> page 10 */
     ACTION_CONNECT = 181, ACTION_LOGS = 204, ACTION_DISCONNECT = 187,
     ACTION_AUDIO = 189, ACTION_AUTO = 191, ACTION_NIGHT = 205,
+    ACTION_DRIVER = 212, ACTION_BACKEND = 213, ACTION_RESOLUTION = 214, ACTION_DELAY = 215,
     MODEL_STATUS = 186, MODEL_AUDIO_ON = 246, MODEL_LOGS_ON = 247, MODEL_NIGHT = 248,
+    MODEL_DRIVER = 249, MODEL_BACKEND = 250, MODEL_RESOLUTION = 251, MODEL_DELAY = 252,
     BTN_DISCONNECT = 15,           /* AAPlugin.xml button id of Disconnect */
     MODEL_BTN_FIRST = 240,
     PAGE_MAIN = 10, PAGE_MAIN_FIRST = 11,
@@ -176,6 +178,69 @@ static void night_write(int on) {
     if (!on) { unlink(AAP_NIGHTMODE_TXT); return; }
     int f = open(AAP_NIGHTMODE_TXT, O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (f >= 0) { write(f, "night\n", 6); close(f); }
+}
+
+/* driver.txt: "left" or "right" (missing = right: this car is RHD). */
+static int driver_is_right() {
+    int f = open(AAP_DRIVER_TXT, 0);
+    if (f < 0) return 1;
+    char b[16]; int n = read(f, b, sizeof b - 1); close(f);
+    if (n <= 0) return 1;
+    b[n] = 0; const char* p = b;
+    while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') ++p;
+    return !(*p == 'l' || *p == 'L');
+}
+static void driver_write(int right) {
+    int f = open(AAP_DRIVER_TXT, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (f < 0) return;
+    if (right) write(f, "right\n", 6); else write(f, "left\n", 5);
+    close(f);
+}
+/* Backend: 0 Auto (dongle first, then AOA phone), 1 CarPlay dongle only (ccpa.only),
+ * 2 Android Auto only (ccpa.off). */
+static int backend_mode() {
+    if (file_exists(AAP_CCPA_ONLY)) return 1;
+    if (file_exists(AAP_CCPA_OFF)) return 2;
+    return 0;
+}
+static void backend_write(int m) {
+    unlink(AAP_CCPA_ONLY); unlink(AAP_CCPA_OFF);
+    const char* pth = m == 1 ? AAP_CCPA_ONLY : m == 2 ? AAP_CCPA_OFF : 0;
+    if (pth) { int f = open(pth, O_WRONLY | O_CREAT | O_TRUNC, 0644); if (f >= 0) close(f); }
+}
+/* ccpa.txt: width height fps dpi mediaDelay (defaults 800 480 30 140 300). */
+static int ccpa_next_num(const char** pp, unsigned* out) {
+    const char* p = *pp;
+    while (*p && (*p < '0' || *p > '9')) ++p;
+    if (!*p) return 0;
+    unsigned v = 0;
+    while (*p >= '0' && *p <= '9') { if (v < 100000) v = v * 10 + (unsigned)(*p - '0'); ++p; }
+    *out = v; *pp = p; return 1;
+}
+static void ccpa_cfg_get(unsigned* w, unsigned* h, unsigned* fps, unsigned* dpi, unsigned* delay) {
+    *w = 800; *h = 480; *fps = 30; *dpi = 140; *delay = 300;
+    int f = open(AAP_CCPA_TXT, 0);
+    if (f < 0) return;
+    char b[64]; int n = read(f, b, sizeof b - 1); close(f);
+    if (n <= 0) return;
+    b[n] = 0;
+    const char* p = b;
+    unsigned v;
+    if (ccpa_next_num(&p, &v) && v >= 320 && v <= 1920) *w = v;
+    if (ccpa_next_num(&p, &v) && v >= 240 && v <= 1080) *h = v;
+    if (ccpa_next_num(&p, &v) && v >= 10 && v <= 60) *fps = v;
+    if (ccpa_next_num(&p, &v) && v >= 80 && v <= 400) *dpi = v;
+    if (ccpa_next_num(&p, &v) && v <= 2000) *delay = v;
+}
+static void ccpa_cfg_write(unsigned w, unsigned h, unsigned fps, unsigned dpi, unsigned delay) {
+    char b[80]; unsigned k = 0;
+    k = put_int(b, k, (int)w); b[k++] = ' ';
+    k = put_int(b, k, (int)h); b[k++] = ' ';
+    k = put_int(b, k, (int)fps); b[k++] = ' ';
+    k = put_int(b, k, (int)dpi); b[k++] = ' ';
+    k = put_int(b, k, (int)delay); b[k++] = '\n';
+    int f = open(AAP_CCPA_TXT, O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (f >= 0) { write(f, b, k); close(f); }
 }
 
 /* ---------------- logging: only while logs.on exists ---------------- */
@@ -1648,6 +1713,7 @@ static const char* startup_step(const char* aa, bool picture, bool music, bool d
     if (str_eq(aa, "starting...")) return "Starting 10%";
     if (str_eq(aa, "Waiting for phone on USB...") || status_prefix(aa, "AA: connect the phone (") ||
         str_eq(aa, "Waiting for phone or CarPlay dongle on USB...") ||
+        str_eq(aa, "Waiting for CarPlay dongle on USB...") || status_prefix(aa, "CarPlay dongle: connect (") ||
         str_eq(aa, "CarPlay dongle: waiting for phone")) return "Waiting for phone 20%";
     return "Connecting phone 30%";
 }
@@ -1703,6 +1769,7 @@ static void aa_poll_body() {
     snap(g_aa_status(), st, sizeof st);
     show_step(app, g_user_off ? "Disconnected" : g_recover_n ? "Reconnecting phone" :
                    str_eq(st, "No phone") ? "Check the phone cable" :
+                   str_eq(st, "CarPlay dongle not found") ? "CarPlay dongle not found" :
                    str_eq(st, "Session ended") ? "Disconnected" : "Unable to start");
     g_aa_polling = 0;
     status_line(app);                  /* Disconnect hidden again */
@@ -1768,6 +1835,12 @@ static void status_line(bmw::PluginApp* app) {
     ui(app, MODEL_BTN_FIRST + 3, "USB Audio");
     ui(app, MODEL_BTN_FIRST + 4, "Logging");
     ui(app, MODEL_NIGHT, night_mode_on() ? "Night mode: On" : "Night mode: Off");
+    ui(app, MODEL_DRIVER, driver_is_right() ? "Driver side: Right" : "Driver side: Left");
+    { int bm = backend_mode(); ui(app, MODEL_BACKEND, bm == 1 ? "Mode: CarPlay" : bm == 2 ? "Mode: Android Auto" : "Mode: Auto"); }
+    { unsigned w, h, fps, dpi, delay; ccpa_cfg_get(&w, &h, &fps, &dpi, &delay);
+      ui(app, MODEL_RESOLUTION, w >= 1280 ? "Resolution: 1280x480" : "Resolution: 800x480");
+      ui(app, MODEL_DELAY, delay <= 150 ? "Delay: 150 ms" : delay >= 300 ? "Delay: 300 ms" : "Delay: custom");
+    }
     char label[96]; unsigned n = put_str(label, 0, tr("Autoconnect"));
     n = put_str(label, n, file_exists(AAP_AUTO_ON) ? ": ON" : ": OFF"); label[n] = 0;
     ui(app, MODEL_BTN_FIRST + 5, label);
@@ -1821,6 +1894,48 @@ static bool onNight(void* obj, const bmw::Parcel&) {
     if (g_aa_input && g_aa_busy && g_aa_busy()) g_aa_input(CICAA_IN_NIGHT, on, 0);
     alog_val("night mode -> dongle", on);
     return true;
+}
+/* Driver side toggle (right/left). A running session is ended (like USB Audio) so the
+ * new side is announced from the next Connect on. */
+static bool onDriver(void* obj, const bmw::Parcel& p) {
+    bmw::PluginApp* app = static_cast<bmw::PluginApp*>(obj);
+    int right = !driver_is_right();
+    driver_write(right);
+    status_line(app);
+    alog_val("driver side right", right);
+    return onDisconnect(obj, p);
+}
+/* Backend mode cycle: Auto -> CarPlay only -> Android Auto only -> Auto. A running
+ * session is ended so the new backend is used from the next Connect on. */
+static bool onBackend(void* obj, const bmw::Parcel& p) {
+    bmw::PluginApp* app = static_cast<bmw::PluginApp*>(obj);
+    int m = (backend_mode() + 1) % 3;
+    backend_write(m);
+    status_line(app);
+    alog_val("backend mode", m);
+    return onDisconnect(obj, p);
+}
+/* Resolution toggle: 1280x480 <-> 800x480 in ccpa.txt; ends a running session. */
+static bool onResolution(void* obj, const bmw::Parcel& p) {
+    bmw::PluginApp* app = static_cast<bmw::PluginApp*>(obj);
+    unsigned w, h, fps, dpi, delay;
+    ccpa_cfg_get(&w, &h, &fps, &dpi, &delay);
+    if (w >= 1280) { w = 800; h = 480; } else { w = 1280; h = 480; }
+    ccpa_cfg_write(w, h, fps, dpi, delay);
+    status_line(app);
+    alog_val("ccpa width", (int)w);
+    return onDisconnect(obj, p);
+}
+/* Media delay toggle: 150 ms <-> 300 ms in ccpa.txt; ends a running session. */
+static bool onDelay(void* obj, const bmw::Parcel& p) {
+    bmw::PluginApp* app = static_cast<bmw::PluginApp*>(obj);
+    unsigned w, h, fps, dpi, delay;
+    ccpa_cfg_get(&w, &h, &fps, &dpi, &delay);
+    delay = delay >= 300 ? 150 : 300;
+    ccpa_cfg_write(w, h, fps, dpi, delay);
+    status_line(app);
+    alog_val("ccpa media delay", (int)delay);
+    return onDisconnect(obj, p);
 }
 /* Autoconnect on/off (autoconnect.on, default off). */
 static bool onAuto(void* obj, const bmw::Parcel&) {
@@ -2369,6 +2484,10 @@ extern "C" void* aap_create(bmw::IDispatcher& dispatcher, const char* name,
     add(app, ACTION_LOGS, &onLogs);
     add(app, ACTION_AUTO, &onAuto);
     add(app, ACTION_NIGHT, &onNight);
+    add(app, ACTION_DRIVER, &onDriver);
+    add(app, ACTION_BACKEND, &onBackend);
+    add(app, ACTION_RESOLUTION, &onResolution);
+    add(app, ACTION_DELAY, &onDelay);
     KeyHandler keys = {app, &onKeys}, focus = {app, &onFocus}, page = {app, &onPageFocus};
     map_handlers_init(app, keys, focus, page);
     tui_hook_install();                                  /* E90 C13 only */
